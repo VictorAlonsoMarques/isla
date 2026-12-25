@@ -56,6 +56,8 @@ pub enum Quick {
     Bluetooth,
     Sound,
     Power,
+    /// Only the programs in the background.
+    Tray,
 }
 
 #[derive(Clone, Debug, PartialEq)]

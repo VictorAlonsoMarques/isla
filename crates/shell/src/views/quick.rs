@@ -50,6 +50,7 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
             PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + 2.0 * 66.0 + 8.0 + 12.0 + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
         }
         Quick::Wifi | Quick::Bluetooth => 440.0,
+        Quick::Tray => PAD * 2.0 + 28.0 + tray(st).len().div_ceil(TRAY_COLS).max(1) as f32 * 42.0,
         Quick::Sound => (PAD * 2.0 + 48.0 + 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + st.sound.sessions.len().max(1) as f32 * 56.0).min(620.0),
         Quick::Power => PAD * 2.0 + 48.0 + if st.battery.is_some() { 76.0 } else { 0.0 } + if st.mode.is_some() { 28.0 + 40.0 + 12.0 } else { 0.0 } + 28.0 + st.plans.len() as f32 * 42.0 + 44.0,
     };
@@ -69,6 +70,15 @@ pub fn draw(ui: &mut Ui, q: Quick) {
             ui.out.body = Some((a, 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + st.sound.sessions.len().max(1) as f32 * 56.0));
         }
         Quick::Power => power(ui, a),
+        Quick::Tray => {
+            let mut a = a;
+            ui.text(tr("In the background"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, ui.c.dim);
+            for row in tray(ui.st).chunks(TRAY_COLS) {
+                for (i, r) in row.iter().zip(a.cut_top(42.0).columns(TRAY_COLS, 0.0)) {
+                    tray_icon(ui, *i, r.center(38.0, 38.0));
+                }
+            }
+        }
     }
 }
 

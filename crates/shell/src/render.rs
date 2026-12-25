@@ -162,6 +162,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "bluetooth" => What::Quick(Quick::Bluetooth),
         "sound" => What::Quick(Quick::Sound),
         "power" => What::Quick(Quick::Power),
+        "hidden" => What::Quick(Quick::Tray),
         "weather" => What::Weather,
         "lastnotes" | "lastshots" => {
             st.tools = crate::tools::Found::demo();

@@ -436,7 +436,11 @@ fn tools(f: &mut Flow, st: &State) {
             let short: String = first.chars().take(24).collect();
             let short = if short.len() < first.len() { format!("{}…", short.trim_end()) } else { short };
             f.gap(3.0);
+            let from = f.x;
             f.text(&short, 12.0, 500, f.c.dim);
+            if let Some(ui) = &mut f.ui {
+                ui.spot(rect(from - 3.0, 4.0, f.x - from + 6.0, f.h - 8.0), tr("Last notes"), 11.0, Act::Toggle(What::Tool(Tool::Notes)));
+            }
             f.gap(5.0);
         }
     }
@@ -516,7 +520,7 @@ fn tray(f: &mut Flow, st: &State) {
     if n < icons.len() {
         f.add(TRAY_SLOT, |ui, r| {
             ui.p.icon(g::MORE, r, 16.0, ui.c.dim);
-            ui.spot(r.center(TRAY_SLOT, 32.0), tr("More apps"), 11.0, Act::Toggle(What::Quick(Quick::Main)));
+            ui.spot(r.center(TRAY_SLOT, 32.0), tr("More apps"), 11.0, Act::Toggle(What::Quick(Quick::Tray)));
         });
     }
     f.gap(5.0);

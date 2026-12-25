@@ -25,6 +25,17 @@ pub struct At {
 }
 
 impl App {
+    /// Open a panel where it was asked for: what was pressed on the bar has it right above, and what is pressed inside a
+    /// floating panel keeps the next one in the same place.
+    fn open_at(&mut self, w: What, at: At) {
+        let (from, floats) = match at.slot {
+            Slot::Bar(i) => (Some(at.from), grows_from(&w).is_some_and(|g| g != i)),
+            Slot::Pop if self.shown.floats => (self.shown.panel.as_ref().map(|p| p.from), grows_from(&w).is_some()),
+            _ => (matches!(w, What::Windows(_)).then_some(at.from), false),
+        };
+        self.open(w, Some(at.monitor), from);
+        self.shown.floats = floats;
+    }
     pub fn act(&mut self, a: Act, at: At) {
         // A menu is gone once something was chosen from it.
         if at.slot == Slot::Menu {
@@ -34,23 +45,19 @@ impl App {
             Act::None | Act::Slide(_) => {}
             Act::Open(What::Menu(m)) => {
                 // A menu of the bar has nothing to do with the panel that is open next to it.
-                if matches!(at.slot, Slot::Bar(i) if self.panel().is_some_and(|p| grows_from(p) != Some(i))) {
+                if matches!(at.slot, Slot::Bar(i) if self.panel().is_some_and(|p| self.shown.grows(p) != Some(i))) {
                     self.close(false);
                 }
                 self.open_menu(What::Menu(m), at.monitor, at.x, at.y)
             }
             // It must not take the keyboard from whatever the screenshot is for.
             Act::Open(What::Shot) => self.open_soft(What::Shot, at.monitor, at.from),
-            Act::Open(w) => {
-                let from = matches!(w, What::Windows(_)).then_some(at.from);
-                self.open(w, Some(at.monitor), from)
-            }
+            Act::Open(w) => self.open_at(w, at),
             Act::Toggle(w) => {
                 if self.is_open(&w, at.monitor) && !self.soft {
                     self.close(true)
                 } else {
-                    let from = matches!(w, What::Widget(smooth_core::config::Island::Apps)).then_some(at.from);
-                    self.open(w, Some(at.monitor), from)
+                    self.open_at(w, at)
                 }
             }
             Act::Close => self.close(true),
@@ -59,6 +66,8 @@ impl App {
             Act::Windows(id) => self.open(What::Windows(id), Some(at.monitor), Some(at.from)),
             Act::Run(path, args) => {
                 self.close(false);
+                util::earn_foreground();
+                wins::let_forward();
                 util::run(&path, &args, false);
             }
             Act::CopyPicture(path) => {
