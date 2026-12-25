@@ -56,6 +56,16 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     (W, y.min(ctx.h - 24.0))
 }
 
+/// The calendar by itself, as the date on the bar opens it.
+pub fn calendar_size(st: &State, ctx: Ctx) -> (f32, f32) {
+    let y = PAD + 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
+    (W, y.min(ctx.h - 24.0))
+}
+pub fn calendar_only(ui: &mut Ui) {
+    let a = ui.p.area().inset(PAD, PAD);
+    calendar(ui, a);
+}
+
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let h = &st.cfg.home;

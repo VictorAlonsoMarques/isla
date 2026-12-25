@@ -140,14 +140,14 @@ mod tests {
         st.cfg.bar.switch_tray();
         let two = tray(&st).unwrap();
         st.cfg.bar.switch_tray_of(r"C:\1.exe");
-        let one = tray(&st).unwrap();
-        assert!(one < two);
-        st.tray[0].hidden = true;
+        assert_eq!(tray(&st), Some(two), "one switched off leaves its place to the three dots");
+        assert_eq!(crate::views::quick::split(&st), (vec![0], vec![1]));
+        st.tray.iter_mut().for_each(|i| i.hidden = true);
         assert_eq!(tray(&st), None, "an empty island is none");
         st.tray = (2..40).map(icon).collect();
         let most = tray(&st);
         st.tray = (2..60).map(icon).collect();
-        assert!(most.is_some() && tray(&st) == most, "the rest is in quick settings");
+        assert!(most.is_some() && tray(&st) == most, "the rest is behind the three dots");
     }
     #[test]
     fn panels_and_menus_stay_on_the_screen() {

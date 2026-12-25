@@ -280,7 +280,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 }
             });
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
-            chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
+            chunk(f, tr("Calendar"), now, Act::Toggle(What::Calendar), &mut |f| {
                 f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
                 f.gap(7.0);
                 f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
@@ -507,17 +507,15 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
 
 /// The icons of programs in the background, except those switched off.
 fn tray(f: &mut Flow, st: &State) {
-    let icons: Vec<usize> = super::quick::tray(st).into_iter().filter(|i| st.cfg.bar.tray_has(&st.tray[*i].program)).collect();
-    if icons.is_empty() {
+    let (icons, rest) = super::quick::split(st);
+    if icons.is_empty() && rest.is_empty() {
         return;
     }
-    let most = st.cfg.bar.tray_most;
-    let n = if icons.len() > most { most - 1 } else { icons.len() };
     f.gap(5.0);
-    for i in &icons[..n] {
+    for i in &icons {
         f.add(TRAY_SLOT, |ui, r| super::quick::tray_icon(ui, *i, r.center(TRAY_SLOT, 32.0)));
     }
-    if n < icons.len() {
+    if !rest.is_empty() {
         f.add(TRAY_SLOT, |ui, r| {
             ui.p.icon(g::MORE, r, 16.0, ui.c.dim);
             ui.spot(r.center(TRAY_SLOT, 32.0), tr("More apps"), 11.0, Act::Toggle(What::Quick(Quick::Tray)));

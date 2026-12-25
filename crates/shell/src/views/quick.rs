@@ -17,6 +17,27 @@ pub fn tray(st: &State) -> Vec<usize> {
     v.sort_by_key(|i| st.cfg.bar.tray_place(&st.tray[*i].program));
     v
 }
+/// Those on the bar, and those left for the panel of the three dots.
+pub fn split(st: &State) -> (Vec<usize>, Vec<usize>) {
+    let all = tray(st);
+    if !st.cfg.bar.order.contains(&smooth_core::config::Island::Tray) {
+        return (vec![], all);
+    }
+    let mut on: Vec<usize> = all.iter().copied().filter(|i| st.cfg.bar.tray_has(&st.tray[*i].program)).collect();
+    if on.len() > st.cfg.bar.tray_most {
+        on.truncate(st.cfg.bar.tray_most - 1);
+    }
+    let rest = all.into_iter().filter(|i| !on.contains(i)).collect();
+    (on, rest)
+}
+/// With their icons on the bar, quick settings need not list them again.
+fn listed(st: &State) -> Vec<usize> {
+    if st.cfg.bar.order.contains(&smooth_core::config::Island::Tray) {
+        vec![]
+    } else {
+        tray(st)
+    }
+}
 /// One of them, here or on the bar.
 pub fn tray_icon(ui: &mut Ui, i: usize, q: Rect) {
     let t = &ui.st.tray[i];
@@ -46,11 +67,11 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
     let h = match q {
         Quick::Main => {
             let sliders = 1.0 + brightness(st, ctx).is_some() as u8 as f32;
-            let n = tray(st).len().div_ceil(TRAY_COLS) as f32;
+            let n = listed(st).len().div_ceil(TRAY_COLS) as f32;
             PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + 2.0 * 66.0 + 8.0 + 12.0 + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
         }
         Quick::Wifi | Quick::Bluetooth => 440.0,
-        Quick::Tray => PAD * 2.0 + 28.0 + tray(st).len().div_ceil(TRAY_COLS).max(1) as f32 * 42.0,
+        Quick::Tray => PAD * 2.0 + 28.0 + split(st).1.len().div_ceil(TRAY_COLS).max(1) as f32 * 42.0,
         Quick::Sound => (PAD * 2.0 + 48.0 + 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + st.sound.sessions.len().max(1) as f32 * 56.0).min(620.0),
         Quick::Power => PAD * 2.0 + 48.0 + if st.battery.is_some() { 76.0 } else { 0.0 } + if st.mode.is_some() { 28.0 + 40.0 + 12.0 } else { 0.0 } + 28.0 + st.plans.len() as f32 * 42.0 + 44.0,
     };
@@ -73,7 +94,7 @@ pub fn draw(ui: &mut Ui, q: Quick) {
         Quick::Tray => {
             let mut a = a;
             ui.text(tr("In the background"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, ui.c.dim);
-            for row in tray(ui.st).chunks(TRAY_COLS) {
+            for row in split(ui.st).1.chunks(TRAY_COLS) {
                 for (i, r) in row.iter().zip(a.cut_top(42.0).columns(TRAY_COLS, 0.0)) {
                     tray_icon(ui, *i, r.center(38.0, 38.0));
                 }
@@ -210,7 +231,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
         a.cut_top(8.0);
     }
     a.cut_top(4.0);
-    let icons = tray(st);
+    let icons = listed(st);
     if !icons.is_empty() {
         ui.text(tr("In the background"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
         for row in icons.chunks(TRAY_COLS) {
