@@ -29,8 +29,8 @@ pub struct Cx<'a> {
 }
 
 const TILE: f32 = 480.0;
-/// How much an icon grows right under the pointer (kept compact so it stays within the bar and above the dot).
-const GROWTH: f32 = 1.25;
+/// How much an icon grows right under the pointer: enough to be seen, not enough to crowd its neighbours.
+const GROWTH: f32 = 1.15;
 
 pub fn px(r: Rect, k: f32) -> Rect {
     let (x, y) = ((r.x * k).round(), (r.y * k).round());
@@ -477,8 +477,9 @@ impl Page {
                         l.visual.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: ground, Z: 0.0 })?;
                     }
                     if fresh && s.magnify {
-                        // Scale around the icon's centre so top-edge bars do not grow downward over the running dot.
-                        holder.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: r.h / 2.0, Z: 0.0 })?;
+                        // It grows away from the running dot: upwards at the bottom of the screen, around its middle at the top.
+                        let still = if cx.st.cfg.bar.edge == Edge::Bottom { self.ground(cx, r.h) } else { r.h / 2.0 };
+                        holder.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: still, Z: 0.0 })?;
                         if cx.st.cfg.bar.magnify && !cx.motion.reduced {
                             cx.lens.attach(&holder.cast()?, 92.0 * k, GROWTH)?;
                         }
