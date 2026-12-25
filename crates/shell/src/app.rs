@@ -250,6 +250,10 @@ impl App {
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
         st.autostart = crate::install::autostart();
+        if !st.tools.all().is_empty() {
+            let link = link.clone();
+            crate::tools::watch(move |data| link.send(Msg::Tools(data)));
+        }
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track)),
@@ -986,6 +990,10 @@ impl App {
                 st.recent = v;
                 self.dirty |= topic::SEARCH;
             }
+            Msg::Tools(data) => {
+                st.tool_data = data;
+                self.dirty |= topic::ICONS | topic::VIEW;
+            }
             Msg::Files(q, v) => {
                 if st.draft(Field::Search).trim() == q {
                     st.results.retain(|h| !matches!(h.icon, IconRef::File(_)));
@@ -1494,6 +1502,7 @@ impl App {
             What::Widget(i) => *i,
             What::Weather | What::Quick(_) => Island::Status,
             What::Windows(_) => Island::Apps,
+            What::Tool(_) => Island::Tools,
             _ => Island::Pill,
         };
         let from = from.or_else(|| {

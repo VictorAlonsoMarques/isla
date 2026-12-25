@@ -196,6 +196,8 @@ pub struct Bar {
     pub tray_most: usize,
     /// How many apps the screen time island shows.
     pub screen_apps: usize,
+    /// Show the start of the last note on the bar.
+    pub note_preview: bool,
 }
 
 /// What a program with an icon in the notification area goes by: the name of its file. The folder of some changes with
@@ -372,6 +374,7 @@ impl Default for Bar {
             tray_order: vec![],
             tray_most: 24,
             screen_apps: 3,
+            note_preview: true,
         }
     }
 }

@@ -226,7 +226,7 @@ impl App {
     // Using it.
 
     /// Put it on the clipboard, if it is still there.
-    fn put(&mut self, k: &StashKind) -> bool {
+    pub(crate) fn put(&mut self, k: &StashKind) -> bool {
         // Automatic checks leave the user's clipboard alone.
         if self.run.hands_off {
             return true;

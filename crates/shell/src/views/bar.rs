@@ -417,17 +417,28 @@ pub fn level_color(c: &Palette, level: u8) -> Color {
 }
 
 fn tools(f: &mut Flow, st: &State) {
+    use crate::tools::Tool;
     if st.tools.all().is_empty() {
         return;
     }
     f.gap(5.0);
     for (tool, path) in st.tools.all() {
         f.add(34.0, |ui, r| {
-            let s = ui.spot(r.center(32.0, 32.0), tool.name(), 11.0, Act::Run(path.clone(), String::new()));
+            let act = if *tool == Tool::Rastro { Act::Run(path.clone(), String::new()) } else { Act::Toggle(What::Tool(*tool)) };
+            let s = ui.spot(r.center(32.0, 32.0), tool.name(), 11.0, act);
             s.alt = Act::Open(What::Menu(Menu::Tool(*tool)));
             s.tip = Some(tool.name().into());
             ui.picture(&IconRef::App(path.clone()), r.center(22.0, 22.0));
         });
+        // The last thing written, beside its program.
+        if let Some(note) = st.tool_data.notes.first().filter(|_| *tool == Tool::Notes && st.cfg.bar.note_preview) {
+            let first = note.text.lines().next().unwrap_or_default();
+            let short: String = first.chars().take(24).collect();
+            let short = if short.len() < first.len() { format!("{}…", short.trim_end()) } else { short };
+            f.gap(3.0);
+            f.text(&short, 12.0, 500, f.c.dim);
+            f.gap(5.0);
+        }
     }
     f.gap(5.0);
 }

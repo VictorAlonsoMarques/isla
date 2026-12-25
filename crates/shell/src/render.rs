@@ -163,6 +163,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "sound" => What::Quick(Quick::Sound),
         "power" => What::Quick(Quick::Power),
         "weather" => What::Weather,
+        "lastnotes" | "lastshots" => {
+            st.tools = crate::tools::Found::demo();
+            let note = |title: &str, text: &str| crate::tools::Note { title: title.into(), text: text.into(), at: 0 };
+            st.tool_data.notes = vec![note("Compra", "Leche, pan y café\nHuevos"), note("Ideas", "Probar la isla nueva de la barra")];
+            What::Tool(if name == "lastnotes" { crate::tools::Tool::Notes } else { crate::tools::Tool::Capto })
+        }
         "menu" => What::Menu(Menu::App("Notes".into())),
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),

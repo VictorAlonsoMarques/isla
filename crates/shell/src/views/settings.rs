@@ -266,6 +266,8 @@ fn rows(l: &mut List, p: Page) {
             }
             l.section(tr("Screen time"));
             l.pick(tr("Apps in sight"), "", picks!(cfg.bar.screen_apps, bar.screen_apps; "0" => 0, "1" => 1, "3" => 3, "5" => 5, "8" => 8));
+            l.section(tr("Your programs"));
+            l.toggle(tr("Last note on the bar"), tr("Its first words, for anyone who sees your screen"), cfg.bar.note_preview, |c| c.bar.note_preview ^= true);
             l.section(tr("Apps in the background"));
             let on = cfg.bar.order.contains(&Island::Tray);
             let sub = if cfg.general.replace_taskbar { tr("What you switch off here stays in quick settings") } else { tr("Needs “Replace the taskbar”, under General") };

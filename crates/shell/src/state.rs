@@ -37,6 +37,8 @@ pub enum What {
     Quick(Quick),
     Widget(Island),
     Weather,
+    /// The last notes or captures of one of the user's programs.
+    Tool(crate::tools::Tool),
     /// The windows of one app.
     Windows(String),
     /// One of them, taken from there by the pointer.
@@ -149,6 +151,7 @@ pub enum Act {
     Launch(String),
     /// Start a program with arguments.
     Run(String, String),
+    CopyPicture(String),
     /// Press the shortcut of a program, or start it when it is not running.
     Chord(String, String),
     Admin(String),
@@ -389,6 +392,7 @@ pub struct State {
     pub volume_until: Option<Instant>,
     pub tray: Vec<os::tray::Icon>,
     pub tools: crate::tools::Found,
+    pub tool_data: crate::tools::Data,
 
     pub weather: Option<Weather>,
     pub towns: Vec<Town>,
@@ -439,6 +443,7 @@ impl State {
             accent,
             now,
             tools: Default::default(),
+            tool_data: Default::default(),
             user: String::new(),
             apps: vec![],
             wins: vec![],

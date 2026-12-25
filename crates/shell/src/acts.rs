@@ -61,6 +61,12 @@ impl App {
                 self.close(false);
                 util::run(&path, &args, false);
             }
+            Act::CopyPicture(path) => {
+                if self.put(&smooth_core::stash::StashKind::Image(path)) {
+                    self.close(true);
+                    self.say(tr("Copied"), "");
+                }
+            }
             Act::Chord(path, keys) => {
                 self.close(false);
                 // A program that is not running has no ears for its shortcut yet.
