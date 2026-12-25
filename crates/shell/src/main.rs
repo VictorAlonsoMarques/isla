@@ -43,7 +43,9 @@ const PATIENCE: Duration = Duration::from_secs(2);
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |i: usize| args.get(i).map_or("", |s| s.as_str());
-    let first = arg(0);
+    // Opened as the file to set it up from, there is nothing to type: it installs itself.
+    let setup = std::env::current_exe().ok().and_then(|p| Some(p.file_stem()?.to_string_lossy().to_lowercase().contains("setup"))).unwrap_or(false);
+    let first = if args.is_empty() && setup { "--install" } else { arg(0) };
     if matches!(first, "--render" | "--help" | "-h" | "/?" | "--version") {
         // A program without a console can still write to the one it was started from.
         let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
