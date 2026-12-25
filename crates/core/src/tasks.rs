@@ -33,7 +33,7 @@ pub fn arrange(order: &mut Vec<String>, pins: &[String], windows: &[(isize, Stri
 }
 
 /// Apps that had no window and have one now.
-pub fn opened<'a>(before: &'a [Task], now: &'a [Task]) -> impl Iterator<Item = &'a Task> {
+pub fn newly_opened<'a>(before: &'a [Task], now: &'a [Task]) -> impl Iterator<Item = &'a Task> {
     now.iter().filter(|t| !t.windows.is_empty() && !before.iter().any(|b| b.id == t.id && !b.windows.is_empty()))
 }
 
@@ -41,6 +41,25 @@ pub fn opened<'a>(before: &'a [Task], now: &'a [Task]) -> impl Iterator<Item = &
 /// one that was used last. `windows` are front to back.
 pub fn to_show(windows: &[isize], active: isize) -> Option<isize> {
     windows.iter().find(|w| **w == active).or(windows.first()).copied()
+}
+
+/// Keeps the windows in the order they were opened; new ones go to the end. `windows` are front to back, which is all
+/// there is to go by at the first look. One that is not listed keeps its place as long as it exists: it may only be
+/// on another desktop.
+pub fn opened(order: &mut Vec<isize>, windows: &[isize], exists: impl Fn(isize) -> bool) {
+    order.retain(|w| windows.contains(w) || exists(*w));
+    for w in windows {
+        if !order.contains(w) {
+            order.push(*w);
+        }
+    }
+}
+
+/// The window that one more press of the number of an app chooses. `windows` are in the order they were opened,
+/// `now` is the one chosen so far. The first press takes the first window, unless that is where the user is already.
+pub fn choose(windows: &[isize], now: Option<isize>, active: isize) -> Option<isize> {
+    let at = now.or(windows.first().copied().filter(|w| *w == active)).and_then(|h| windows.iter().position(|w| *w == h));
+    windows.get(at.map_or(0, |i| (i + 1) % windows.len())).copied()
 }
 
 /// Pins first and in their order, then the rest as it was. For when the pins become known after the open windows.
@@ -151,8 +170,33 @@ mod tests {
         let t = |id: &str, windows: &[isize]| Task { id: id.into(), windows: windows.to_vec(), pinned: false };
         let before = [t("a", &[]), t("b", &[1]), t("c", &[2])];
         let now = [t("a", &[3]), t("b", &[1, 4]), t("c", &[]), t("d", &[5]), t("e", &[])];
-        assert_eq!(opened(&before, &now).map(|t| t.id.as_str()).collect::<String>(), "ad");
-        assert_eq!(opened(&now, &now).count(), 0);
+        assert_eq!(newly_opened(&before, &now).map(|t| t.id.as_str()).collect::<String>(), "ad");
+        assert_eq!(newly_opened(&now, &now).count(), 0);
+    }
+    #[test]
+    fn windows_keep_the_order_they_were_opened_in() {
+        let mut o = vec![];
+        opened(&mut o, &[3, 1], |_| true);
+        // Another one comes to the front, and a new one is opened.
+        opened(&mut o, &[1, 3], |_| true);
+        opened(&mut o, &[7, 1, 3], |_| true);
+        assert_eq!(o, [3, 1, 7]);
+        // 3 is on another desktop for a while, 1 is closed.
+        opened(&mut o, &[7], |w| w == 3);
+        opened(&mut o, &[3, 7], |_| false);
+        assert_eq!(o, [3, 7]);
+    }
+    #[test]
+    fn the_number_of_an_app_goes_through_its_windows() {
+        let w = [4, 5, 6];
+        assert_eq!(choose(&w, None, 9), Some(4));
+        assert_eq!([4, 5, 6].map(|now| choose(&w, Some(now), 9)), [Some(5), Some(6), Some(4)]);
+        // Already there: a single press has to lead somewhere.
+        assert_eq!(choose(&w, None, 4), Some(5));
+        assert_eq!(choose(&w, None, 5), Some(4));
+        assert_eq!(choose(&w, Some(6), 4), Some(4), "but it is not left out");
+        assert_eq!(choose(&w, Some(8), 9), Some(4), "the chosen one was closed");
+        assert_eq!((choose(&[4], None, 4), choose(&[], None, 9)), (Some(4), None));
     }
     #[test]
     fn pins_first_then_open_ones() {
