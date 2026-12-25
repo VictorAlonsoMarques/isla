@@ -134,7 +134,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Github => w("GitHub"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
-        Island::Status | Island::Apps | Island::Tray => None,
+        Island::Status | Island::Apps | Island::Tray | Island::Tools => None,
     }
 }
 
@@ -236,6 +236,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Pill => return pill(f, st),
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st),
+        Island::Tools => return tools(f, st),
         Island::Status => {
             f.gap(6.0);
             let chunk = |f: &mut Flow, label: &str, detail: String, act: Act, draw: &mut dyn FnMut(&mut Flow)| {
@@ -413,6 +414,22 @@ pub fn level_color(c: &Palette, level: u8) -> Color {
         0 => c.track,
         n => c.accent.alpha([0.35, 0.55, 0.78, 1.0][(n as usize - 1).min(3)]),
     }
+}
+
+fn tools(f: &mut Flow, st: &State) {
+    if st.tools.all().is_empty() {
+        return;
+    }
+    f.gap(5.0);
+    for (tool, path) in st.tools.all() {
+        f.add(34.0, |ui, r| {
+            let s = ui.spot(r.center(32.0, 32.0), tool.name(), 11.0, Act::Run(path.clone(), String::new()));
+            s.alt = Act::Open(What::Menu(Menu::Tool(*tool)));
+            s.tip = Some(tool.name().into());
+            ui.picture(&IconRef::App(path.clone()), r.center(22.0, 22.0));
+        });
+    }
+    f.gap(5.0);
 }
 
 fn apps(f: &mut Flow, st: &State, ctx: Ctx) {

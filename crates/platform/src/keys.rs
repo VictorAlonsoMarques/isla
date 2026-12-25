@@ -248,6 +248,22 @@ fn mask_key() {
 fn press(v: VIRTUAL_KEY, up: bool) -> INPUT {
     INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: v, dwFlags: if up { KEYEVENTF_KEYUP } else { Default::default() }, dwExtraInfo: OURS, ..Default::default() } } }
 }
+/// Press a shortcut such as "Ctrl+Alt+N" for the user, for a program that listens for it.
+pub fn chord(shortcut: &str) -> bool {
+    let Some(keys) = shortcut.split('+').map(|k| named(k.trim())).collect::<Option<Vec<_>>>() else { return false };
+    let all: Vec<INPUT> = keys.iter().map(|k| press(*k, false)).chain(keys.iter().rev().map(|k| press(*k, true))).collect();
+    unsafe { SendInput(&all, size_of::<INPUT>() as i32) == all.len() as u32 }
+}
+fn named(key: &str) -> Option<VIRTUAL_KEY> {
+    match key.to_ascii_lowercase().as_str() {
+        "ctrl" | "control" => Some(VK_CONTROL),
+        "alt" => Some(VK_MENU),
+        "shift" => Some(VK_SHIFT),
+        "win" | "super" => Some(VK_LWIN),
+        "space" => Some(VIRTUAL_KEY(0x20)),
+        k => k.chars().next().filter(|c| k.len() == 1 && c.is_ascii_alphanumeric()).map(|c| VIRTUAL_KEY(c.to_ascii_uppercase() as u16)),
+    }
+}
 /// Press Ctrl+V for the user.
 pub fn paste() {
     unsafe {

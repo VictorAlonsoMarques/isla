@@ -57,6 +57,20 @@ impl App {
 
             Act::App(id) => self.app(&id),
             Act::Windows(id) => self.open(What::Windows(id), Some(at.monitor), Some(at.from)),
+            Act::Run(path, args) => {
+                self.close(false);
+                util::run(&path, &args, false);
+            }
+            Act::Chord(path, keys) => {
+                self.close(false);
+                // A program that is not running has no ears for its shortcut yet.
+                let name = smooth_core::config::tray_key(&path);
+                if self.st.tray.iter().any(|t| smooth_core::config::tray_key(&t.program) == name) {
+                    smooth_platform::keys::chord(&keys);
+                } else {
+                    util::run(&path, "", false);
+                }
+            }
             Act::Launch(id) => self.launch(id, false),
             Act::Admin(id) => self.launch(id, true),
             Act::NewWindow(id) => self.launch(id, false),

@@ -96,6 +96,20 @@ pub fn file_hit(f: &smooth_platform::files::Hit) -> Hit {
 
 /// Everything that can be answered at once. Files arrive later, from `file_hit`.
 pub fn results(st: &State, query: &str) -> Vec<Hit> {
+    with_rastro(st, query.trim(), found(st, query))
+}
+
+/// Rastro knows every file on the disks: offer to go on looking there.
+fn with_rastro(st: &State, q: &str, mut list: Vec<Hit>) -> Vec<Hit> {
+    if let Some(path) = st.tools.path(crate::tools::Tool::Rastro).filter(|_| !q.is_empty()) {
+        // Quotes would end the argument early.
+        let act = Act::Run(path.into(), format!("--buscar \"{}\"", q.replace('"', " ").trim_end_matches('\\')));
+        list.push(hit(&tr("Search “{}” in Rastro").replace("{}", q), "", IconRef::App(path.into()), tr("File"), act, 1));
+    }
+    list
+}
+
+fn found(st: &State, query: &str) -> Vec<Hit> {
     let q = query.trim();
     if q.is_empty() {
         return vec![];

@@ -84,6 +84,28 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
         Menu::File(path) => {
             vec![i(g::WINDOW, tr("Open"), Act::Url(path.clone())), i(g::FOLDER, tr("Show in folder"), Act::Reveal(path.clone())), i(g::COPY, tr("Copy the path"), Act::Copy(path.clone()))]
         }
+        Menu::Tool(tool) => {
+            use crate::tools::Tool;
+            let Some(path) = st.tools.path(*tool) else { return vec![] };
+            let run = |args: String| Act::Run(path.to_owned(), args);
+            match tool {
+                Tool::Rastro => vec![i(g::SEARCH, tr("Search files"), run(String::new()))],
+                Tool::Capto => {
+                    let mut v: Vec<_> = crate::tools::capto_flows().into_iter().map(|(id, name)| Some(Item { glyph: g::PICTURE, label: name, act: run(format!("--flow={id}")), bad: false })).collect();
+                    v.extend([None, i(g::WINDOW, tr("Open"), run(String::new()))]);
+                    v
+                }
+                Tool::Notes => {
+                    let (quick, float) = crate::tools::note_keys();
+                    vec![
+                        i(g::EDIT, tr("Quick note"), Act::Chord(path.to_owned(), quick)),
+                        i(g::PIN, tr("Floating note"), Act::Chord(path.to_owned(), float)),
+                        None,
+                        i(g::WINDOW, tr("Open"), run(String::new())),
+                    ]
+                }
+            }
+        }
         Menu::Bar => {
             let mut v = vec![];
             if st.update.newer().is_some() {

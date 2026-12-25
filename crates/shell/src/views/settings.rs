@@ -194,6 +194,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
         Island::Tray => tr("Apps in the background"),
+        Island::Tools => tr("Your programs"),
     }
 }
 

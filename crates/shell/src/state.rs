@@ -68,6 +68,7 @@ pub enum Menu {
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(u32),
+    Tool(crate::tools::Tool),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,6 +147,10 @@ pub enum Act {
     App(String),
     Windows(String),
     Launch(String),
+    /// Start a program with arguments.
+    Run(String, String),
+    /// Press the shortcut of a program, or start it when it is not running.
+    Chord(String, String),
     Admin(String),
     NewWindow(String),
     Pin(String),
@@ -383,6 +388,7 @@ pub struct State {
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
     pub tray: Vec<os::tray::Icon>,
+    pub tools: crate::tools::Found,
 
     pub weather: Option<Weather>,
     pub towns: Vec<Town>,
@@ -432,6 +438,7 @@ impl State {
             look,
             accent,
             now,
+            tools: Default::default(),
             user: String::new(),
             apps: vec![],
             wins: vec![],
