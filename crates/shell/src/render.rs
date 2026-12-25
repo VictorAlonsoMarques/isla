@@ -209,7 +209,7 @@ fn background(st: &mut State) {
         [("Taskmgr", "Task Manager"), ("SnippingTool", "Snipping Tool"), ("mstsc", "Remote Desktop"), ("charmap", "Character Map"), ("magnify", "Magnifier")].into_iter().enumerate()
     {
         let program = format!(r"C:\Windows\System32\{exe}.exe");
-        let image = crate::icons::load(&program).map(Arc::new);
+        let image = crate::icons::load(&program, None).map(Arc::new);
         st.icons.borrow_mut().insert(format!("tray:{i}"), image.as_ref().map(|p| Bitmap::new(p.w, p.h, p.bgra.clone())));
         st.names.insert(program.clone(), name.into());
         if i == 3 {

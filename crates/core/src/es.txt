@@ -499,3 +499,6 @@ reset left to use = renovación por usar
 resets left to use = renovaciones por usar
 day = día
 days = días
+Show their icons on the bar = Mostrar sus iconos en la barra
+What you switch off here stays in quick settings = Lo que apagues aquí se queda en los ajustes rápidos
+Needs “Replace the taskbar”, under General = Requiere «Sustituir la barra de tareas», en General

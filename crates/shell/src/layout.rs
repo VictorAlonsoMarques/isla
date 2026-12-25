@@ -144,7 +144,7 @@ mod tests {
         assert!(one < two);
         st.tray[0].hidden = true;
         assert_eq!(tray(&st), None, "an empty island is none");
-        st.tray = (2..12).map(icon).collect();
+        st.tray = (2..40).map(icon).collect();
         let most = tray(&st);
         st.tray = (2..60).map(icon).collect();
         assert!(most.is_some() && tray(&st) == most, "the rest is in quick settings");
