@@ -16,8 +16,6 @@ pub const PILL_H: f32 = 46.0;
 pub const SLOT: f32 = 42.0;
 const ICON: f32 = 26.0;
 const TRAY_SLOT: f32 = 30.0;
-/// More icons of programs in the background than this would push the apps aside.
-const TRAY_MOST: usize = 24;
 /// The sprite of the mark, among those of the apps.
 const START: &str = "start:";
 /// The picture of a screenshot in the pill.
@@ -382,7 +380,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             }
         }
         Island::ScreenTime => {
-            for (id, _) in st.screen.top(day, 3) {
+            for (id, _) in st.screen.top(day, st.cfg.bar.screen_apps) {
                 f.add(20.0, |ui, r| ui.picture(&IconRef::App(id), r.center(20.0, 20.0)));
                 f.gap(8.0);
             }
@@ -481,7 +479,8 @@ fn tray(f: &mut Flow, st: &State) {
     if icons.is_empty() {
         return;
     }
-    let n = if icons.len() > TRAY_MOST { TRAY_MOST - 1 } else { icons.len() };
+    let most = st.cfg.bar.tray_most;
+    let n = if icons.len() > most { most - 1 } else { icons.len() };
     f.gap(5.0);
     for i in &icons[..n] {
         f.add(TRAY_SLOT, |ui, r| super::quick::tray_icon(ui, *i, r.center(TRAY_SLOT, 32.0)));

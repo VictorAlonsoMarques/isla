@@ -175,6 +175,10 @@ pub struct Bar {
     pub start_pins: Option<Vec<String>>,
     /// Programs whose icons stay in quick settings while the others are on the bar. See `tray_key`.
     pub tray_off: Vec<String>,
+    /// How many background icons the bar shows before the rest goes to quick settings.
+    pub tray_most: usize,
+    /// How many apps the screen time island shows.
+    pub screen_apps: usize,
 }
 
 /// What a program with an icon in the notification area goes by: the name of its file. The folder of some changes with
@@ -328,6 +332,8 @@ impl Default for Bar {
             icons: BTreeMap::new(),
             start_pins: None,
             tray_off: vec![],
+            tray_most: 24,
+            screen_apps: 3,
         }
     }
 }
@@ -412,6 +418,8 @@ impl Config {
         c
     }
     pub fn repair(&mut self) {
+        self.bar.tray_most = self.bar.tray_most.clamp(3, 40);
+        self.bar.screen_apps = self.bar.screen_apps.min(8);
         let mut seen = std::collections::HashSet::new();
         self.bar.order.retain(|i| seen.insert(*i));
         for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {
