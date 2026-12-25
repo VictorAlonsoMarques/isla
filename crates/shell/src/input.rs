@@ -137,12 +137,12 @@ impl App {
                         self.grab = Grab::App(key, h);
                         self.drag_app(n, x);
                     }
-                    (Slot::Bar(Island::Tray), Some(key)) if far > APP_DRAG => {
-                        let place = *place;
+                    (Slot::Bar(Island::Tray) | Slot::Pop, Some(key)) if far > APP_DRAG => {
+                        let (place, slot) = (*place, *slot);
                         self.hide_tip();
-                        self.feel(n, Slot::Bar(Island::Tray), place, None);
+                        self.feel(n, slot, place, None);
                         self.grab = Grab::Tray(key);
-                        self.drag_tray(n, x);
+                        self.drag_tray(n, x, y);
                     }
                     (Slot::Bar(i), None) if far > ISLAND_DRAG && *i != Island::Pill && self.shown.panel.is_none() => {
                         let i = *i;
@@ -178,7 +178,7 @@ impl App {
                 self.place_caret(n, slot, f, x, true);
             }
             Grab::App(..) => self.drag_app(n, x),
-            Grab::Tray(_) => self.drag_tray(n, x),
+            Grab::Tray(_) => self.drag_tray(n, x, y),
             Grab::Island(i) => {
                 let i = *i;
                 self.drag_island(n, i, x);
@@ -600,19 +600,19 @@ impl App {
             self.set(|c| c.bar.pins = Some(pins));
         }
     }
-    /// The icon changes places with the one the pointer has reached.
-    fn drag_tray(&mut self, n: usize, x: f32) {
+    /// The icon takes the place of the one the pointer has reached, on the bar or in the panel of those behind the
+    /// three dots, so one can be carried from either to the other.
+    fn drag_tray(&mut self, n: usize, x: f32, y: f32) {
         let Grab::Tray(key) = &self.grab else { return };
         let key = key.clone();
-        let Some(s) = self.screens[n].surface(Slot::Bar(Island::Tray)) else { return };
-        let icons: Vec<(String, f32)> = s.page.out.spots.iter().filter_map(|p| Some((p.drag.clone()?, p.r.cx() + s.rect.x))).collect();
-        let Some(from) = icons.iter().position(|c| c.0 == key) else { return };
-        let to = drop_index(&icons.iter().map(|c| c.1).collect::<Vec<_>>(), from, x);
-        if to != from && icons[to].0 != key {
-            let seen: Vec<String> = icons.iter().map(|c| c.0.clone()).collect();
-            let target = icons[to].0.clone();
-            self.set(|c| c.bar.move_tray(&seen, &key, &target));
-        }
+        let target = [Slot::Pop, Slot::Bar(Island::Tray)].into_iter().filter_map(|slot| self.screens[n].surface(slot)).find_map(|s| {
+            let over = |p: &&crate::ui::Spot| (p.r.cx() + s.rect.x - x).abs() <= p.r.w / 2.0 && (p.r.cy() + s.rect.y - y).abs() <= p.r.h / 2.0;
+            s.page.out.spots.iter().filter(over).find_map(|p| p.drag.clone())
+        });
+        let Some(target) = target.filter(|t| *t != key) else { return };
+        let seen: Vec<String> = crate::views::quick::tray(&self.st).into_iter().map(|i| smooth_core::config::tray_key(&self.st.tray[i].program)).collect();
+        self.set(|c| c.bar.move_tray(&seen, &key, &target));
+        self.dirty |= topic::TRAY | topic::VIEW;
     }
     fn drag_island(&mut self, n: usize, i: Island, x: f32) {
         self.shown.held = Some((i, x));
