@@ -13,7 +13,9 @@ const TRAY_COLS: usize = 8;
 
 /// Which icons of programs in the background there are to see.
 pub fn tray(st: &State) -> Vec<usize> {
-    st.tray.iter().enumerate().filter(|(_, i)| !i.hidden && !i.of_windows() && i.image.is_some()).map(|(i, _)| i).collect()
+    let mut v: Vec<usize> = st.tray.iter().enumerate().filter(|(_, i)| !i.hidden && !i.of_windows() && i.image.is_some()).map(|(i, _)| i).collect();
+    v.sort_by_key(|i| st.cfg.bar.tray_place(&st.tray[*i].program));
+    v
 }
 /// One of them, here or on the bar.
 pub fn tray_icon(ui: &mut Ui, i: usize, q: Rect) {
@@ -21,6 +23,7 @@ pub fn tray_icon(ui: &mut Ui, i: usize, q: Rect) {
     let tip = if t.tip.is_empty() { tr("App in the background").to_string() } else { t.tip.replace(['\r', '\n'], " ") };
     let s = ui.spot(q, &tip, 11.0, Act::Tray(i));
     s.alt = Act::TrayMenu(i);
+    s.drag = Some(smooth_core::config::tray_key(&t.program));
     s.tip = Some(tip);
     ui.picture(&IconRef::File(format!("tray:{i}")), q.center(16.0, 16.0));
 }

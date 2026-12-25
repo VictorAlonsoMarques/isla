@@ -175,6 +175,8 @@ pub struct Bar {
     pub start_pins: Option<Vec<String>>,
     /// Programs whose icons stay in quick settings while the others are on the bar. See `tray_key`.
     pub tray_off: Vec<String>,
+    /// The order given to the background icons by dragging them, by `tray_key`.
+    pub tray_order: Vec<String>,
     /// How many background icons the bar shows before the rest goes to quick settings.
     pub tray_most: usize,
     /// How many apps the screen time island shows.
@@ -204,6 +206,26 @@ impl Bar {
         } else {
             self.tray_off.retain(|k| *k != key);
         }
+    }
+    /// Where a program's icon goes; one that was never moved comes after those that were.
+    pub fn tray_place(&self, program: &str) -> usize {
+        let key = tray_key(program);
+        self.tray_order.iter().position(|k| *k == key).unwrap_or(usize::MAX)
+    }
+    /// Move the icon `from` to where `to` is. `seen` are those on the bar, in their order.
+    pub fn move_tray(&mut self, seen: &[String], from: &str, to: &str) {
+        let mut order: Vec<String> = vec![];
+        for k in seen {
+            if !order.contains(k) {
+                order.push(k.clone());
+            }
+        }
+        let (Some(a), Some(b)) = (order.iter().position(|k| k == from), order.iter().position(|k| k == to)) else { return };
+        let moved = order.remove(a);
+        order.insert(b, moved);
+        // Programs that are not running now keep a place, after these.
+        order.extend(self.tray_order.iter().filter(|k| !seen.contains(k)).cloned());
+        self.tray_order = order;
     }
     pub fn tray_has(&self, program: &str) -> bool {
         !self.tray_off.contains(&tray_key(program))
@@ -332,6 +354,7 @@ impl Default for Bar {
             icons: BTreeMap::new(),
             start_pins: None,
             tray_off: vec![],
+            tray_order: vec![],
             tray_most: 24,
             screen_apps: 3,
         }
@@ -468,6 +491,18 @@ mod tests {
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
         c.bar.switch_tray();
         assert_eq!(c, Config::default());
+    }
+    #[test]
+    fn icons_in_the_background_go_where_they_are_dragged() {
+        let mut c = Config::default();
+        let seen: Vec<String> = ["a.exe", "b.exe", "c.exe"].map(String::from).to_vec();
+        c.bar.move_tray(&seen, "c.exe", "a.exe");
+        assert_eq!(c.bar.tray_order, ["c.exe", "a.exe", "b.exe"]);
+        assert!(c.bar.tray_place(r"C:\x\C.exe") < c.bar.tray_place("a.exe") && c.bar.tray_place("new.exe") == usize::MAX);
+        // One that is closed keeps its entry.
+        c.bar.move_tray(&["a.exe".into(), "b.exe".into()], "b.exe", "a.exe");
+        assert_eq!(c.bar.tray_order, ["b.exe", "a.exe", "c.exe"]);
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
     }
     #[test]
     fn a_program_stays_off_the_bar_after_its_update() {

@@ -39,6 +39,8 @@ pub enum Grab {
     /// An app being moved along the bar.
     App(String, isize),
     Island(Island),
+    /// A background icon being moved among the others.
+    Tray(String),
     /// A window hanging on the pointer by its picture.
     Window,
 }
@@ -135,6 +137,13 @@ impl App {
                         self.grab = Grab::App(key, h);
                         self.drag_app(n, x);
                     }
+                    (Slot::Bar(Island::Tray), Some(key)) if far > APP_DRAG => {
+                        let place = *place;
+                        self.hide_tip();
+                        self.feel(n, Slot::Bar(Island::Tray), place, None);
+                        self.grab = Grab::Tray(key);
+                        self.drag_tray(n, x);
+                    }
                     (Slot::Bar(i), None) if far > ISLAND_DRAG && *i != Island::Pill && self.shown.panel.is_none() => {
                         let i = *i;
                         let place = *place;
@@ -169,6 +178,7 @@ impl App {
                 self.place_caret(n, slot, f, x, true);
             }
             Grab::App(..) => self.drag_app(n, x),
+            Grab::Tray(_) => self.drag_tray(n, x),
             Grab::Island(i) => {
                 let i = *i;
                 self.drag_island(n, i, x);
@@ -513,7 +523,7 @@ impl App {
                 self.shown.cargo = None;
                 self.dirty |= topic::VIEW;
             }
-            Grab::Text(..) => {}
+            Grab::Text(..) | Grab::Tray(_) => {}
         }
     }
 
@@ -588,6 +598,20 @@ impl App {
         let pins: Vec<String> = self.st.order.iter().filter(|o| self.st.pins().contains(o)).cloned().collect();
         if pins != self.st.pins() {
             self.set(|c| c.bar.pins = Some(pins));
+        }
+    }
+    /// The icon changes places with the one the pointer has reached.
+    fn drag_tray(&mut self, n: usize, x: f32) {
+        let Grab::Tray(key) = &self.grab else { return };
+        let key = key.clone();
+        let Some(s) = self.screens[n].surface(Slot::Bar(Island::Tray)) else { return };
+        let icons: Vec<(String, f32)> = s.page.out.spots.iter().filter_map(|p| Some((p.drag.clone()?, p.r.cx() + s.rect.x))).collect();
+        let Some(from) = icons.iter().position(|c| c.0 == key) else { return };
+        let to = drop_index(&icons.iter().map(|c| c.1).collect::<Vec<_>>(), from, x);
+        if to != from && icons[to].0 != key {
+            let seen: Vec<String> = icons.iter().map(|c| c.0.clone()).collect();
+            let target = icons[to].0.clone();
+            self.set(|c| c.bar.move_tray(&seen, &key, &target));
         }
     }
     fn drag_island(&mut self, n: usize, i: Island, x: f32) {
