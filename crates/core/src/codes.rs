@@ -13,6 +13,9 @@ const HINTS: &[&str] = &[
     "sign in",
     "sign-in",
     "2fa",
+    "verificación",
+    "verificacion",
+    "clave",
     "kod",
     "kodu",
     "kodem",
@@ -80,6 +83,7 @@ mod tests {
     #[test]
     fn finds() {
         assert_eq!(find("Your login code is 482913").as_deref(), Some("482913"));
+        assert_eq!(find("Tu clave de verificación es 731904").as_deref(), Some("731904"));
         assert_eq!(find("482 913 to Twój kod weryfikacyjny").as_deref(), Some("482913"));
         assert_eq!(find("Verification code: 7KQ2XM").as_deref(), Some("7KQ2XM"));
         assert_eq!(find("Kod: 0042. Ważny 10 minut").as_deref(), Some("0042"));

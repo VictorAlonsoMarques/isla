@@ -144,6 +144,14 @@ pub struct SystemLook {
     pub h24: bool,
     pub polish: bool,
 }
+/// Whether Windows itself is shown in Spanish.
+pub fn spanish_ui() -> bool {
+    let mut lang = [0u16; 85];
+    unsafe {
+        windows::Win32::Globalization::GetUserDefaultLocaleName(&mut lang);
+        windows::Win32::Globalization::GetUserDefaultUILanguage() & 0x3ff == 0x0a || text(&lang).starts_with("es")
+    }
+}
 pub fn system_look() -> SystemLook {
     const P: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     unsafe {

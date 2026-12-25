@@ -30,7 +30,7 @@ pub struct Cx<'a> {
 
 const TILE: f32 = 480.0;
 /// How much an icon grows right under the pointer (kept compact so it stays within the bar and above the dot).
-const GROWTH: f32 = 1.15;
+const GROWTH: f32 = 1.25;
 
 pub fn px(r: Rect, k: f32) -> Rect {
     let (x, y) = ((r.x * k).round(), (r.y * k).round());

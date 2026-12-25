@@ -52,6 +52,10 @@ fn gh(args: &[&str]) -> Option<Vec<u8>> {
 
 pub fn look(link: &Link) {
     let link = link.clone();
+    if !release::PUBLISHES {
+        link.send(Msg::Release(Answer::Nothing));
+        return;
+    }
     thread("update", move || {
         let path = format!("repos/{REPO}/releases/latest");
         let text = match web::get(&format!("https://api.github.com/{path}")) {

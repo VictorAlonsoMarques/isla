@@ -9,6 +9,9 @@ pub struct Entry {
     pub minutes: Option<i64>,
 }
 
+/// Spanish day names; short ones would swallow words like "mar".
+const DIAS: [&[&str]; 7] = [&["lunes"], &["martes"], &["miércoles", "miercoles"], &["jueves"], &["viernes"], &["sábado", "sabado"], &["domingo"]];
+
 const DAYS: [&[&str]; 7] = [
     &["monday", "mon", "poniedziałek", "poniedzialek", "pon"],
     &["tuesday", "tue", "wtorek", "wt"],
@@ -70,11 +73,17 @@ pub fn parse(text: &str, today: Date, page: Date) -> Option<Entry> {
             }
         }
         if day.is_none() {
+            // "pasado mañana" is two words.
+            let after = low == "pasado" && toks.get(i).is_some_and(|t| ["mañana", "manana"].contains(&t.trim_matches([',', ';']).to_lowercase().as_str()));
+            if after {
+                i += 1;
+            }
             let hit = match low.as_str() {
-                "today" | "dzisiaj" | "dziś" | "dzis" => Some(today),
-                "tomorrow" | "jutro" => Some(today.add(1)),
+                _ if after => Some(today.add(2)),
+                "today" | "dzisiaj" | "dziś" | "dzis" | "hoy" => Some(today),
+                "tomorrow" | "jutro" | "mañana" | "manana" => Some(today.add(1)),
                 "pojutrze" => Some(today.add(2)),
-                _ => DAYS.iter().position(|n| n.contains(&low.as_str())).map(|wd| {
+                _ => DAYS.iter().position(|n| n.contains(&low.as_str())).or_else(|| DIAS.iter().position(|n| n.contains(&low.as_str()))).map(|wd| {
                     let ahead = (wd as i64 - today.weekday() as i64).rem_euclid(7);
                     today.add(if ahead == 0 { 7 } else { ahead })
                 }),
@@ -92,7 +101,19 @@ pub fn parse(text: &str, today: Date, page: Date) -> Option<Entry> {
 }
 
 fn drop_joiner(words: &mut Vec<&str>) {
-    if words.last().is_some_and(|w| ["at", "on", "o", "w", "we", "na", "@"].contains(&w.to_lowercase().as_str())) {
+    let last = |words: &[&str], of: &[&str]| words.last().is_some_and(|w| of.contains(&w.to_lowercase().as_str()));
+    // "a las", "a la", "el", "el próximo".
+    if last(words, &["las", "la"]) {
+        words.pop();
+        if last(words, &["a"]) {
+            words.pop();
+        }
+    } else if last(words, &["próximo", "proximo"]) {
+        words.pop();
+        if last(words, &["el"]) {
+            words.pop();
+        }
+    } else if last(words, &["at", "on", "o", "w", "we", "na", "@", "el"]) {
         words.pop();
     }
 }
@@ -114,9 +135,9 @@ pub fn duration(text: &str) -> Option<i64> {
             return Some(());
         }
         let k = match unit.as_str() {
-            "h" | "hr" | "hour" | "hours" | "godz" | "g" => 3600,
-            "m" | "min" | "mins" | "minutes" | "minut" => 60,
-            "s" | "sec" | "secs" | "sek" => 1,
+            "h" | "hr" | "hour" | "hours" | "godz" | "g" | "hora" | "horas" => 3600,
+            "m" | "min" | "mins" | "minutes" | "minut" | "minuto" | "minutos" => 60,
+            "s" | "sec" | "secs" | "sek" | "seg" | "segundo" | "segundos" => 1,
             _ => return None,
         };
         let secs = (num.replace(',', ".").parse::<f64>().ok()? * k as f64).round();
@@ -172,6 +193,18 @@ mod tests {
         assert_eq!(p("Lunch tomorrow"), Some(("Lunch".into(), t.add(1))));
         // Only the first day counts, also when it is today.
         assert_eq!(p("Today read the Monday report"), Some(("read the Monday report".into(), t)));
+    }
+    #[test]
+    fn spanish() {
+        let t = Date::new(2026, 12, 24); // Thursday
+        let p = |s: &str| parse(s, t, t).map(|e| (e.title, e.day, e.minutes));
+        assert_eq!(p("Dentista mañana a las 15:00"), Some(("Dentista".into(), t.add(1), Some(900))));
+        assert_eq!(p("Cena el viernes a las 21:30"), Some(("Cena".into(), t.add(1), Some(1290))));
+        assert_eq!(p("Llamar a Ana pasado mañana"), Some(("Llamar a Ana".into(), t.add(2), None)));
+        assert_eq!(p("Gimnasio hoy"), Some(("Gimnasio".into(), t, None)));
+        assert_eq!(p("Reunión el próximo lunes"), Some(("Reunión".into(), t.add(4), None)));
+        assert_eq!(p("Ir al mar"), Some(("Ir al mar".into(), t, None)));
+        assert_eq!((duration("10 minutos"), duration("1 hora 30 min"), duration("45 seg")), (Some(600), Some(5400), Some(45)));
     }
     #[test]
     fn durations() {

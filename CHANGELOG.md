@@ -3,6 +3,14 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## Versión en español (sin publicar)
+
+Basada en Smooth 0.4.1 (https://github.com/fursonek/smooth, GPL-3.0), modificada en diciembre de 2026.
+
+- Interfaz en español y entrada en español: fechas, tareas, temporizadores y códigos.
+- Once mejoras propuestas en el proyecto original: #179 #180 #181 #189 #191 #193 #205 #208 #219 #221 #226.
+- No busca actualizaciones: las del original sustituirían esta versión.
+
 ## 0.4.1
 
 ### Fixed
