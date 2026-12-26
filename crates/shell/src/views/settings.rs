@@ -20,8 +20,10 @@ const ROW_RADIUS: f32 = 14.0;
 fn page(p: Page) -> (char, &'static str) {
     match p {
         Page::General => (g::SETTINGS, tr("General")),
+        Page::Styles => (g::PICTURE, tr("Styles")),
         Page::Look => (g::BRUSH, tr("Appearance")),
-        Page::Bar => (g::APPS, tr("Bar")),
+        Page::Bar => (g::EDIT, tr("Bar")),
+        Page::Parts => (g::APPS, tr("What it shows")),
         Page::Home => (g::HOME, tr("Home panel")),
         Page::Search => (g::SEARCH, tr("Start and search")),
         Page::Alerts => (g::BELL, tr("Notifications")),
@@ -48,6 +50,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
         let on = x == p;
         let (gl, name) = page(x);
         if on {
+            ui.p.fill(r, 12.0, c.accent.alpha(0.14));
             ui.out.ring = Some((r, 12.0));
         }
         ui.spot(r, name, 12.0, Act::Open(What::Settings(x))).role = Role::Radio(on);
@@ -164,6 +167,29 @@ impl List<'_, '_, '_> {
             }
         }
     }
+    /// The ready looks as small pictures of the bar.
+    fn styles(&mut self) {
+        let ready = Look::ready();
+        for row in ready.chunks(4) {
+            let r = self.a.cut_top(122.0).inset(0.0, 4.0);
+            if self.dry {
+                continue;
+            }
+            for ((name, look), cell) in row.iter().zip(r.columns(4, 10.0)) {
+                let on = self.ui.st.cfg.look.wears(look);
+                let c = self.ui.c;
+                self.ui.p.fill(cell, 16.0, if on { c.accent.alpha(0.16) } else { c.card });
+                if on {
+                    self.ui.p.stroke(cell, 16.0, 2.0, c.accent);
+                }
+                small(self.ui, look, rect(cell.x + 6.0, cell.y + 6.0, cell.w - 12.0, 74.0));
+                let name = style_name(name);
+                self.ui.center(name, rect(cell.x, cell.y + 84.0, cell.w, 24.0), 13.0, if on { 600 } else { 400 }, c.text);
+                let l = look.clone();
+                self.ui.spot(cell, name, 16.0, Act::Set(Rc::new(move |c| c.wear(&l)))).role = Role::Radio(on);
+            }
+        }
+    }
     fn note(&mut self, s: &str) {
         let w = self.a.w - 8.0;
         let h = self.ui.p.shared().measure(s, 12.5, 400, Some(w)).1;
@@ -206,7 +232,6 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Basics"));
             l.pick(tr("Language"), "", picks!(cfg.general.language, general.language; tr("Automatic") => Lang::Auto, "English" => Lang::En, "Polski" => Lang::Pl, "Español" => Lang::Es));
             l.field(tr("What to call you"), "", Field::Name, st.user.split(' ').next().unwrap_or(""));
-            l.pick(tr("Size"), "", picks!(cfg.general.size, general.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger));
             l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, "24 h" => Clock::H24, "12 h" => Clock::H12));
             l.toggle(tr("Week starts on Monday"), "", cfg.general.week_starts_monday, |c| c.general.week_starts_monday ^= true);
             l.section("Windows");
@@ -214,9 +239,34 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
             l.toggle(tr("Step aside for games"), tr("Hides everything and lets go of the keyboard while a game is full screen"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
         }
+        Page::Styles => {
+            l.section(tr("One click and it is yours"));
+            l.styles();
+            l.section(tr("My style"));
+            let mine = !Look::ready().iter().any(|r| cfg.look.wears(&r.1));
+            if let Some(own) = cfg.mine.clone().filter(|m| !cfg.look.wears(m)) {
+                l.button(tr("The one you made"), tr("Kept from before you tried another"), tr("Put it back"), Act::Set(Rc::new(move |c| c.look.wear(&own))));
+            }
+            if mine && cfg.mine.as_ref().is_none_or(|m| !cfg.look.wears(m)) {
+                l.button(tr("What you see now"), tr("So you can come back to it"), tr("Keep"), Act::Set(Rc::new(|c| c.mine = Some(c.look.clone()))));
+            }
+            l.button(tr("Give it to someone"), tr("Copies a line of text with your style"), tr("Copy"), Act::Copy(cfg.look.code()));
+            l.field(tr("Use one you were given"), tr("Paste the line and press Enter"), Field::Style, "isla:{…}");
+            l.note(tr("Styles only change how it looks. What the bar shows stays as you have it. Fine-tune everything under Appearance and Bar."));
+        }
         Page::Look => {
-            l.section(tr("Glass"));
+            l.section(tr("Colours"));
             l.pick(tr("Theme"), "", picks!(cfg.look.theme, look.theme; tr("Dark") => Theme::Dark, tr("Light") => Theme::Light, tr("Like Windows") => Theme::Auto));
+            accent(l);
+            hue(l);
+            l.field(tr("Exact colour"), tr("Six digits, for a colour of your own"), Field::Accent, "#7aa2f7");
+            l.pick(
+                tr("Colour of the glass"),
+                "",
+                picks!(cfg.look.tone, look.tone; tr("Soft") => Tone::Tinted, tr("Neutral") => Tone::Neutral, if st.pal.dark { tr("Black") } else { tr("White") } => Tone::Black, tr("Vivid") => Tone::Vivid),
+            );
+            l.toggle(tr("Clearer text"), tr("Less grey, easier to read"), cfg.look.clear_text, |c| c.look.clear_text ^= true);
+            l.section(tr("Glass"));
             l.pick(
                 tr("Background"),
                 tr("Live blurs what is behind; wallpaper costs less"),
@@ -226,11 +276,29 @@ fn rows(l: &mut List, p: Page) {
                 let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
                 l.ui.slider(r, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
             }
-            accent(l);
-            l.field(tr("Typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
+            l.pick(tr("Corners"), "", picks!(cfg.look.corners, look.corners; tr("Round") => Corners::Round, tr("Soft") => Corners::Soft, tr("Square") => Corners::Square));
+            l.pick(tr("Outline"), "", picks!(cfg.look.rim, look.rim; tr("None") => Rim::None, tr("Subtle") => Rim::Subtle, tr("Strong") => Rim::Strong, tr("Accent") => Rim::Accent));
+            l.pick(tr("Shadow"), "", picks!(cfg.look.shadow, look.shadow; tr("None") => Shadow::None, tr("Soft") => Shadow::Soft, tr("Normal") => Shadow::Normal, tr("Strong") => Shadow::Strong));
+            l.section(tr("Text"));
+            l.pick(
+                tr("Size of everything"),
+                "",
+                picks!(cfg.general.size, general.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger),
+            );
+            let fonts: Vec<(&str, bool, Change)> = [("", tr("System")), ("Bahnschrift", "Bahnschrift"), ("Georgia", "Georgia"), ("Consolas", "Consolas")]
+                .into_iter()
+                .filter(|(f, _)| f.is_empty() || l.ui.p.shared().has_family(f))
+                .map(|(f, name)| (name, cfg.look.font == f, Rc::new(move |c: &mut Config| c.look.font = f.into()) as Change))
+                .collect();
+            l.pick(tr("Typeface"), "", &fonts);
+            l.field(tr("Another typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
             l.section(tr("Motion"));
             l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
             l.pick(tr("Speed"), "", picks!(cfg.look.speed, look.speed; tr("Relaxed") => MotionSpeed::Relaxed, tr("Normal") => MotionSpeed::Normal, tr("Snappy") => MotionSpeed::Snappy));
+            l.toggle(tr("Icons hop when you press them"), "", cfg.look.hop, |c| c.look.hop ^= true);
+            if cfg.look.shell == Shell::Islands {
+                l.toggle(tr("Islands rise under the pointer"), "", cfg.look.lift, |c| c.look.lift ^= true);
+            }
             l.toggle(tr("Scroll long titles"), "", cfg.look.marquee, |c| c.look.marquee ^= true);
             l.toggle(tr("Colour from the album cover"), "", cfg.look.album_colour, |c| c.look.album_colour ^= true);
             if !st.look.animations {
@@ -238,6 +306,58 @@ fn rows(l: &mut List, p: Page) {
             }
         }
         Page::Bar => {
+            l.section(tr("Shape"));
+            l.pick(
+                tr("Kind of bar"),
+                "",
+                picks!(cfg.look.shell, look.shell; tr("Islands") => Shell::Islands, tr("One piece") => Shell::Joined, tr("Full width") => Shell::Full, tr("No background") => Shell::Bare),
+            );
+            if cfg.look.shell == Shell::Bare {
+                l.note(tr("Without a background the wallpaper decides what can be read: light theme for a light one, dark for a dark one."));
+            }
+            l.pick(
+                tr("Alignment"),
+                tr("Spread puts the sides against the edges"),
+                picks!(cfg.look.align, look.align; tr("Left") => Align::Left, tr("Centre") => Align::Center, tr("Right") => Align::Right, tr("Spread") => Align::Spread),
+            );
+            l.pick(tr("Space between islands"), "", picks!(cfg.look.gap, look.gap; tr("Little") => Room::Tight, tr("Normal") => Room::Normal, tr("Much") => Room::Wide));
+            if cfg.look.shell != Shell::Full {
+                l.pick(
+                    tr("Distance from the edge"),
+                    "",
+                    picks!(cfg.look.away, look.away; tr("None") => Away::Touching, tr("Little") => Away::Near, tr("Normal") => Away::Normal, tr("Much") => Away::Far),
+                );
+            }
+            l.section(tr("Icons"));
+            l.pick(
+                tr("Size of the icons"),
+                tr("The bar grows with them"),
+                picks!(cfg.look.icons, look.icons; tr("Small") => IconSize::Small, tr("Normal") => IconSize::Normal, tr("Large") => IconSize::Large, tr("Larger") => IconSize::Huge),
+            );
+            l.pick(tr("Space between icons"), "", picks!(cfg.look.spacing, look.spacing; tr("Little") => Room::Tight, tr("Normal") => Room::Normal, tr("Much") => Room::Wide));
+            let zoom = |z: Zoom| -> Change { Rc::new(move |c: &mut Config| (c.bar.magnify, c.look.zoom) = (true, z)) };
+            let at = |z: Zoom| cfg.bar.magnify && cfg.look.zoom == z;
+            l.pick(
+                tr("Magnify icons"),
+                "",
+                &[
+                    (tr("Off"), !cfg.bar.magnify, Rc::new(|c: &mut Config| c.bar.magnify = false)),
+                    (tr("Little"), at(Zoom::Soft), zoom(Zoom::Soft)),
+                    (tr("Normal"), at(Zoom::Medium), zoom(Zoom::Medium)),
+                    (tr("Much"), at(Zoom::Large), zoom(Zoom::Large)),
+                ],
+            );
+            l.pick(
+                tr("Sign of an open app"),
+                "",
+                picks!(cfg.look.running, look.running; tr("Dash") => Running::Dash, tr("Dot") => Running::Dot, tr("Line") => Running::Line, tr("None") => Running::None),
+            );
+            marks(l);
+            l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
+            for id in &cfg.bar.hidden_apps {
+                let k = id.clone();
+                l.button(&st.app_name(id), tr("Hidden from the bar"), tr("Show again"), Act::Set(Rc::new(move |c| c.bar.hidden_apps.retain(|x| *x != k))));
+            }
             l.section(tr("Position"));
             l.pick(tr("Place on the screen"), "", picks!(cfg.bar.edge, bar.edge; tr("Bottom") => Edge::Bottom, tr("Top") => Edge::Top));
             l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
@@ -251,22 +371,39 @@ fn rows(l: &mut List, p: Page) {
                 Hide::Covered => l.note(tr("The bar leaves while a window reaches it. The pill still comes out for notifications, codes and the volume.")),
                 Hide::Always => l.note(tr("The pill still comes out for notifications, codes and the volume.")),
             }
+        }
+        Page::Parts => {
+            l.section(tr("Pill"));
+            l.pick(
+                tr("When nothing is going on"),
+                "",
+                picks!(cfg.look.rest, look.rest; tr("Greeting") => Rest::Greeting, tr("Time") => Rest::Clock, tr("Date") => Rest::Date, tr("Text") => Rest::Words, tr("Only a dot") => Rest::Dot),
+            );
+            if cfg.look.rest == Rest::Words {
+                l.field(tr("Your text"), tr("Whatever you like, up to 40 letters"), Field::Words, tr("Write something"));
+            }
+            l.toggle(tr("Music in the pill"), tr("The song that plays, with its cover"), cfg.look.music, |c| c.look.music ^= true);
+            l.section(tr("Clock and status"));
+            l.pick(
+                tr("Date"),
+                "",
+                picks!(cfg.look.date, look.date; tr("None") => DateStyle::None, tr("Short") => DateStyle::Short, tr("Long") => DateStyle::Long, tr("Numbers") => DateStyle::Numbers),
+            );
+            l.toggle(tr("Seconds"), "", cfg.look.seconds, |c| c.look.seconds ^= true);
+            l.toggle(tr("Weather"), "", cfg.look.weather, |c| c.look.weather ^= true);
+            l.toggle(tr("Network"), "", cfg.look.network, |c| c.look.network ^= true);
+            l.toggle(tr("Volume"), "", cfg.look.volume, |c| c.look.volume ^= true);
+            if st.battery.is_some() {
+                l.toggle(tr("Battery in numbers"), "", cfg.look.percent, |c| c.look.percent ^= true);
+            }
             l.section(tr("Islands"));
             l.note(tr("Drag islands along the bar to arrange them."));
             for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && *i != Island::Tray) {
                 let on = cfg.bar.order.contains(&i);
                 l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
             }
-            l.section(tr("Apps"));
-            l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
-            l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
-            for id in &cfg.bar.hidden_apps {
-                let k = id.clone();
-                l.button(&st.app_name(id), tr("Hidden from the bar"), tr("Show again"), Act::Set(Rc::new(move |c| c.bar.hidden_apps.retain(|x| *x != k))));
-            }
-            l.section(tr("Screen time"));
-            l.pick(tr("Apps in sight"), "", picks!(cfg.bar.screen_apps, bar.screen_apps; "0" => 0, "1" => 1, "3" => 3, "5" => 5, "8" => 8));
-            l.section(tr("Your programs"));
+            l.toggle(tr("Meters with details"), tr("Charts and amounts, not only the percentage"), cfg.look.details, |c| c.look.details ^= true);
+            l.pick(tr("Apps in screen time"), "", picks!(cfg.bar.screen_apps, bar.screen_apps; "0" => 0, "1" => 1, "3" => 3, "5" => 5, "8" => 8));
             l.toggle(tr("Last note on the bar"), tr("Its first words, for anyone who sees your screen"), cfg.bar.note_preview, |c| c.bar.note_preview ^= true);
             l.section(tr("Apps in the background"));
             let on = cfg.bar.order.contains(&Island::Tray);
@@ -478,6 +615,116 @@ fn rows(l: &mut List, p: Page) {
 
 /// Limits from anywhere, in the format of `usage::own`.
 const EXAMPLE: &str = r#"{"name": "Budget", "windows": [{"label": "Tokens", "used": 40, "of": 200, "resets_at": "2027-02-01", "minutes": 43200}]}"#;
+
+fn style_name(n: &str) -> &'static str {
+    match n {
+        "Crystal" => tr("Crystal"),
+        "Midnight" => tr("Midnight"),
+        "Paper" => tr("Paper"),
+        "Classic" => tr("Classic"),
+        "Pier" => tr("Pier"),
+        "Neon" => tr("Neon"),
+        "Minimal" => tr("Minimal"),
+        _ => smooth_core::APP,
+    }
+}
+
+/// A bar in that look on a piece of a desktop.
+fn small(ui: &mut Ui, l: &Look, r: Rect) {
+    let st = ui.st;
+    let dark = match l.theme {
+        Theme::Auto => st.pal.dark,
+        t => t == Theme::Dark,
+    };
+    let c = l.palette(dark, smooth_core::color::Color::parse(&l.accent).unwrap_or(st.accent));
+    ui.p.fill_gradient(r, 11.0, &[(0.0, smooth_core::color::rgb(0x4a6fa8)), (0.55, smooth_core::color::rgb(0x9a7bb0)), (1.0, smooth_core::color::rgb(0xe0a08a))], true);
+    // The corners belong to that look, not to the one that is on.
+    let was = ui.p.shared().corners.replace(1.0);
+    ui.p.clip(r);
+    let k = 0.4;
+    let icon = l.icon() * k;
+    let (h, slot, gap) = (l.height() * k, l.slot() * k * 0.9, l.between() * k + 1.0);
+    let widths = [22.0, 30.0, slot * 4.0 + 5.0];
+    let total = widths.iter().sum::<f32>() + gap * 2.0;
+    let full = l.shell == Shell::Full;
+    let y = r.bottom() - h - if full { 2.0 } else { l.edge() * k + 5.0 };
+    let glass = |a: Rect, q: f32| {
+        ui.p.fill(a.inset(-1.5, -1.5).offset(0.0, 1.0), q + 1.5, smooth_core::color::Color::BLACK.alpha(0.16 * l.shadow.factor()));
+        ui.p.fill_gradient(a, q, &[(0.0, c.tint.0), (1.0, c.tint.1)], false);
+        ui.p.stroke(a, q, 1.0, c.rim);
+    };
+    let round = h / 2.0 * l.corners.factor();
+    let x = r.cx() - total / 2.0;
+    match l.shell {
+        Shell::Full => glass(rect(r.x - 2.0, y - 2.0, r.w + 4.0, h + 8.0), 0.0),
+        Shell::Joined => glass(rect(x, y, total, h), round),
+        _ => {}
+    }
+    let mut x = x;
+    for (i, w) in widths.into_iter().enumerate() {
+        // Spread: the first one stands at the edge.
+        let a = rect(if l.align == Align::Spread && i == 0 { r.x + 5.0 } else { x }, y, w, h);
+        x += w + gap;
+        if l.shell == Shell::Islands {
+            glass(a, round);
+        }
+        match i {
+            0 => ui.p.fill(a.center(11.0, 2.6), 1.3, c.dim),
+            1 => {
+                ui.p.circle(a.x + 7.5, a.cy(), 1.9, c.accent);
+                ui.p.fill(rect(a.x + 12.0, a.cy() - 1.3, 12.0, 2.6), 1.3, c.text);
+            }
+            _ => {
+                for n in 0..4 {
+                    let b = rect(a.x + 2.5 + slot * n as f32, a.y, slot, h).center(icon, icon);
+                    if n == 0 {
+                        draw_sprite(ui.p, &c, &Drawn::Mark(l.mark), b);
+                        continue;
+                    }
+                    ui.p.fill(b, 2.6, smooth_core::color::rgb([0xf4b942, 0x4aa3f0, 0x58c08a][n - 1]));
+                    if n == 2 {
+                        let w = if l.running == Running::Dot { 1.8 } else { 6.0 };
+                        ui.p.fill(rect(b.cx() - w / 2.0, a.bottom() - 2.4, w, 1.6), 0.8, c.accent);
+                    }
+                }
+            }
+        }
+    }
+    ui.p.unclip();
+    ui.p.shared().corners.set(was);
+}
+
+/// Every colour there is, to slide through.
+fn hue(l: &mut List) {
+    let st = l.ui.st;
+    let Some(q) = l.row(tr("Your colour"), tr("Slide to any tone"), 230.0) else { return };
+    let r = rect(q.right() - 220.0, q.cy() - 11.0, 220.0, 22.0);
+    let v = st.pal.accent.hsl().0 / 359.0;
+    let stops: Vec<_> = (0..=12).map(|i| (i as f32 / 12.0, smooth_core::color::vivid(smooth_core::color::Color::from_hsl(i as f32 * 29.9, 0.8, 0.62)))).collect();
+    l.ui.p.fill_gradient(r, r.h / 2.0, &stops, true);
+    let x = r.x + r.h / 2.0 + (r.w - r.h) * v.clamp(0.0, 1.0);
+    l.ui.p.circle(x, r.cy(), 12.5, smooth_core::color::Color::WHITE);
+    l.ui.p.circle(x, r.cy(), 9.5, st.pal.accent);
+    let s = l.ui.spot(r, tr("Your colour"), r.h / 2.0, Act::Slide(Slide::Hue));
+    s.role = Role::Slider;
+    s.glow = None;
+    s.value = v;
+}
+
+/// The button of Start, each kind as it looks.
+fn marks(l: &mut List) {
+    let cur = l.ui.st.cfg.look.mark;
+    let Some(q) = l.row(tr("Start button"), "", 190.0) else { return };
+    let c = l.ui.c;
+    let mut x = q.right() - 4.0 * 44.0;
+    for (m, name) in [(Mark::Drops, tr("Drops")), (Mark::Windows, tr("Squares")), (Mark::Dots, tr("Dots")), (Mark::Ring, tr("Ring"))] {
+        let r = rect(x, q.cy() - 17.0, 40.0, 34.0);
+        x += 44.0;
+        l.ui.p.fill(r, 10.0, if m == cur { c.raised } else { c.well });
+        draw_sprite(l.ui.p, &c, &Drawn::Mark(m), r.center(22.0, 22.0));
+        l.ui.spot(r, name, 10.0, Act::Set(Rc::new(move |c| c.look.mark = m))).role = Role::Radio(m == cur);
+    }
+}
 
 fn accent(l: &mut List) {
     let st = l.ui.st;

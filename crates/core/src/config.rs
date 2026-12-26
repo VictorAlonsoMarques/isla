@@ -1,5 +1,5 @@
 //! Settings. One TOML file; anything missing or wrong falls back to its default.
-use crate::color::Color;
+use crate::color::{Color, Palette};
 use crate::feeds::Town;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -49,6 +49,65 @@ choice!(Units { Celsius, Fahrenheit });
 choice!(Lang { Auto, En, Pl, Es });
 choice!(Size { Normal, Small, Large, Larger });
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });
+choice!(
+    /// What the glass itself is coloured with.
+    Tone { Tinted, Neutral, Black, Vivid }
+);
+choice!(Corners { Round, Soft, Square });
+choice!(Rim { Subtle, Strong, Accent, None });
+choice!(Shadow { Normal, Soft, Strong, None });
+choice!(
+    /// What the islands stand on: each its own glass, one glass for all, a strip along the whole edge, or nothing.
+    Shell { Islands, Joined, Full, Bare }
+);
+choice!(
+    /// Spread: what comes before the pill and the apps goes to the left, what comes after them to the right.
+    Align { Center, Left, Right, Spread }
+);
+choice!(Room { Normal, Tight, Wide });
+choice!(Away { Normal, Near, Touching, Far });
+choice!(IconSize { Normal, Small, Large, Huge });
+choice!(Zoom { Soft, Medium, Large });
+choice!(Mark { Drops, Windows, Dots, Ring });
+choice!(
+    /// What says that an app is running.
+    Running { Dash, Dot, Line, None }
+);
+choice!(DateStyle { Short, Long, Numbers, None });
+choice!(
+    /// What the pill says when nothing is going on.
+    Rest { Greeting, Clock, Date, Words, Dot }
+);
+
+impl Corners {
+    /// How much is left of a corner.
+    pub fn factor(self) -> f32 {
+        match self {
+            Corners::Round => 1.0,
+            Corners::Soft => 0.6,
+            Corners::Square => 0.25,
+        }
+    }
+}
+impl Zoom {
+    pub fn factor(self) -> f32 {
+        match self {
+            Zoom::Soft => 1.15,
+            Zoom::Medium => 1.3,
+            Zoom::Large => 1.5,
+        }
+    }
+}
+impl Shadow {
+    pub fn factor(self) -> f32 {
+        match self {
+            Shadow::Normal => 1.0,
+            Shadow::Soft => 0.5,
+            Shadow::Strong => 1.5,
+            Shadow::None => 0.0,
+        }
+    }
+}
 
 impl Size {
     pub fn factor(self) -> f32 {
@@ -135,6 +194,9 @@ pub struct Config {
     pub games: Games,
     pub feeds: Feeds,
     pub ai: Ai,
+    /// The user's own style, kept while another one is tried on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mine: Option<Look>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -170,6 +232,208 @@ pub struct Look {
     pub speed: MotionSpeed,
     pub marquee: bool,
     pub album_colour: bool,
+    pub tone: Tone,
+    pub corners: Corners,
+    pub rim: Rim,
+    pub shadow: Shadow,
+    /// Less grey in the text.
+    pub clear_text: bool,
+    pub shell: Shell,
+    pub align: Align,
+    /// Between the islands.
+    pub gap: Room,
+    /// Between the bar and the edge of the screen.
+    pub away: Away,
+    pub icons: IconSize,
+    /// Between the apps.
+    pub spacing: Room,
+    pub zoom: Zoom,
+    pub mark: Mark,
+    pub running: Running,
+    /// Islands rise under the pointer.
+    pub lift: bool,
+    /// Icons hop when they are pressed.
+    pub hop: bool,
+    pub date: DateStyle,
+    pub seconds: bool,
+    pub weather: bool,
+    pub network: bool,
+    pub volume: bool,
+    pub percent: bool,
+    pub rest: Rest,
+    pub words: String,
+    /// Music takes the pill.
+    pub music: bool,
+    /// Meters with words and charts, or only with what matters.
+    pub details: bool,
+}
+impl Look {
+    pub fn icon(&self) -> f32 {
+        match self.icons {
+            IconSize::Small => 20.0,
+            IconSize::Normal => 26.0,
+            IconSize::Large => 32.0,
+            IconSize::Huge => 38.0,
+        }
+    }
+    /// The place an app takes on the bar.
+    pub fn slot(&self) -> f32 {
+        self.icon()
+            + match self.spacing {
+                Room::Tight => 10.0,
+                Room::Normal => 16.0,
+                Room::Wide => 26.0,
+            }
+    }
+    /// Height of an island; the pill is a little taller.
+    pub fn height(&self) -> f32 {
+        40.0 + (self.icon() - 26.0).max(0.0)
+    }
+    pub fn pill(&self) -> f32 {
+        self.height() + 6.0
+    }
+    pub fn between(&self) -> f32 {
+        match self.gap {
+            Room::Tight => 2.0,
+            Room::Normal => 8.0,
+            Room::Wide => 18.0,
+        }
+    }
+    /// From the edge of the screen to the pill. A strip along the whole edge has nothing below it but itself.
+    pub fn edge(&self) -> f32 {
+        match self.away {
+            _ if self.shell == Shell::Full => 3.0,
+            Away::Touching => 1.0,
+            Away::Near => 4.0,
+            Away::Normal => 8.0,
+            Away::Far => 18.0,
+        }
+    }
+    /// What maximised windows leave free.
+    pub fn strip(&self) -> f32 {
+        let edge = self.edge();
+        self.pill() + edge + if self.shell == Shell::Full { edge } else { (edge - 4.0).max(1.0) }
+    }
+    pub fn palette(&self, dark: bool, accent: Color) -> Palette {
+        let mut p = Palette::new(dark, accent, self.tint);
+        let (h, ..) = accent.hsl();
+        let (top, bottom) = match (self.tone, dark) {
+            (Tone::Tinted, _) => (p.tint.0, p.tint.1),
+            (Tone::Neutral, true) => (Color::from_hsl(0.0, 0.0, 0.11), Color::from_hsl(0.0, 0.0, 0.085)),
+            (Tone::Neutral, false) => (Color::from_hsl(0.0, 0.0, 0.97), Color::from_hsl(0.0, 0.0, 0.94)),
+            (Tone::Black, true) => (Color::BLACK, Color::BLACK),
+            (Tone::Black, false) => (Color::WHITE, Color::WHITE),
+            (Tone::Vivid, true) => (Color::from_hsl(h, 0.55, 0.17), Color::from_hsl(h + 38.0, 0.55, 0.12)),
+            (Tone::Vivid, false) => (Color::from_hsl(h, 0.8, 0.93), Color::from_hsl(h + 38.0, 0.75, 0.88)),
+        };
+        if self.tone != Tone::Tinted {
+            p.solid = top.mix(bottom, 0.5).alpha(1.0);
+            p.tint = (top.alpha(p.tint.0.a), bottom.alpha(p.tint.1.a));
+        }
+        p.rim = match self.rim {
+            Rim::Subtle => p.rim,
+            Rim::Strong => {
+                if dark {
+                    Color::WHITE.alpha(0.42)
+                } else {
+                    Color::BLACK.alpha(0.3)
+                }
+            }
+            Rim::Accent => p.accent.alpha(0.85),
+            Rim::None => p.rim.alpha(0.0),
+        };
+        if self.clear_text {
+            p.dim = p.dim.alpha(0.88);
+            p.faint = p.faint.alpha(0.7);
+        }
+        p
+    }
+    /// Put on the appearance of another look. What the bar tells and how it moves stay as they are.
+    pub fn wear(&mut self, s: &Look) {
+        *self = Look {
+            theme: s.theme,
+            glass: s.glass,
+            tint: s.tint,
+            accent: s.accent.clone(),
+            tone: s.tone,
+            corners: s.corners,
+            rim: s.rim,
+            shadow: s.shadow,
+            shell: s.shell,
+            align: s.align,
+            gap: s.gap,
+            away: s.away,
+            icons: s.icons,
+            spacing: s.spacing,
+            zoom: s.zoom,
+            mark: s.mark,
+            running: s.running,
+            ..self.clone()
+        };
+    }
+    pub fn wears(&self, s: &Look) -> bool {
+        let mut l = self.clone();
+        l.wear(s);
+        l == *self
+    }
+    /// The looks that come with the program, by name.
+    pub fn ready() -> Vec<(&'static str, Look)> {
+        let d = Look::default;
+        vec![
+            ("Isla", d()),
+            ("Crystal", Look { tone: Tone::Neutral, tint: 0.3, rim: Rim::Strong, shadow: Shadow::Soft, ..d() }),
+            ("Midnight", Look { theme: Theme::Dark, tone: Tone::Black, tint: 0.92, accent: "#a78bfa".into(), rim: Rim::Subtle, running: Running::Dot, ..d() }),
+            ("Paper", Look { theme: Theme::Light, tone: Tone::Neutral, tint: 0.9, accent: "#fb923c".into(), corners: Corners::Soft, shadow: Shadow::Soft, ..d() }),
+            (
+                "Classic",
+                Look { shell: Shell::Full, align: Align::Spread, tone: Tone::Neutral, tint: 0.8, corners: Corners::Soft, mark: Mark::Windows, running: Running::Line, gap: Room::Tight, ..d() },
+            ),
+            ("Pier", Look { shell: Shell::Joined, corners: Corners::Soft, icons: IconSize::Large, zoom: Zoom::Medium, running: Running::Dot, mark: Mark::Dots, gap: Room::Tight, tint: 0.5, ..d() }),
+            ("Neon", Look { theme: Theme::Dark, tone: Tone::Vivid, tint: 0.8, accent: "#f472b6".into(), rim: Rim::Accent, shadow: Shadow::Strong, mark: Mark::Ring, running: Running::Line, ..d() }),
+            (
+                "Minimal",
+                Look {
+                    shell: Shell::Bare,
+                    theme: Theme::Dark,
+                    tone: Tone::Black,
+                    tint: 0.7,
+                    icons: IconSize::Small,
+                    mark: Mark::Ring,
+                    running: Running::Dot,
+                    away: Away::Near,
+                    shadow: Shadow::Soft,
+                    ..d()
+                },
+            ),
+        ]
+    }
+    /// One line of text that carries the appearance to somebody else.
+    pub fn code(&self) -> String {
+        let (mut clean, plain) = (Look::default(), Look::default());
+        clean.wear(self);
+        let fields = |l: &Look| match serde_json::to_value(l) {
+            Ok(serde_json::Value::Object(m)) => m,
+            _ => Default::default(),
+        };
+        let plain = fields(&plain);
+        let mut own = fields(&clean);
+        own.retain(|k, v| plain.get(k) != Some(v));
+        format!("isla:{}", serde_json::Value::Object(own))
+    }
+    pub fn from_code(s: &str) -> Option<Look> {
+        let mut l: Look = serde_json::from_str(s.trim().strip_prefix("isla:")?).ok()?;
+        l.repair();
+        Some(l)
+    }
+    fn repair(&mut self) {
+        self.tint = if self.tint.is_finite() { self.tint.clamp(0.3, 0.95) } else { 0.62 };
+        if !self.accent.is_empty() && Color::parse(&self.accent).is_none() {
+            self.accent.clear();
+        }
+        if self.words.chars().count() > 40 {
+            self.words = self.words.chars().take(40).collect();
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -352,6 +616,32 @@ impl Default for Look {
             speed: MotionSpeed::Normal,
             marquee: true,
             album_colour: true,
+            tone: Tone::Tinted,
+            corners: Corners::Round,
+            rim: Rim::Subtle,
+            shadow: Shadow::Normal,
+            clear_text: false,
+            shell: Shell::Islands,
+            align: Align::Center,
+            gap: Room::Normal,
+            away: Away::Normal,
+            icons: IconSize::Normal,
+            spacing: Room::Normal,
+            zoom: Zoom::Soft,
+            mark: Mark::Drops,
+            running: Running::Dash,
+            lift: true,
+            hop: true,
+            date: DateStyle::Short,
+            seconds: false,
+            weather: true,
+            network: true,
+            volume: true,
+            percent: true,
+            rest: Rest::Greeting,
+            words: String::new(),
+            music: true,
+            details: true,
         }
     }
 }
@@ -424,6 +714,13 @@ impl Ai {
     }
 }
 impl Config {
+    /// Try on another appearance. One the user has put together would be lost, so it is kept.
+    pub fn wear(&mut self, s: &Look) {
+        if !Look::ready().iter().any(|r| self.look.wears(&r.1)) {
+            self.mine = Some(self.look.clone());
+        }
+        self.look.wear(s);
+    }
     /// One bad value must not throw away the whole file, so each section is read on its own.
     pub fn parse(text: &str) -> Config {
         let Ok(t) = text.parse::<toml::Table>() else { return Config::default() };
@@ -454,6 +751,7 @@ impl Config {
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
+            mine: t.contains_key("mine").then(|| section(&t, "mine")),
         };
         c.repair();
         c
@@ -468,9 +766,9 @@ impl Config {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);
             }
         }
-        self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
-        if !self.look.accent.is_empty() && Color::parse(&self.look.accent).is_none() {
-            self.look.accent.clear();
+        self.look.repair();
+        if let Some(l) = &mut self.mine {
+            l.repair();
         }
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
@@ -499,6 +797,37 @@ mod tests {
         c.weather.town = Some(Town { name: "Łódź".into(), region: "PL".into(), lat: 51.7, lon: 19.4 });
         c.bar.pins = Some(vec!["a".into()]);
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+    }
+    #[test]
+    fn looks_can_be_tried_on_and_given_away() {
+        let mut c = Config::default();
+        c.look.words = "hi".into();
+        let ready = Look::ready();
+        for (name, l) in &ready {
+            c.wear(l);
+            assert!(c.look.wears(l) && c.look.words == "hi", "{name}");
+            assert_eq!(ready.iter().filter(|r| c.look.wears(&r.1)).count(), 1, "{name} is one of a kind");
+            assert!(Look::from_code(&c.look.code()).unwrap().wears(l), "{name}");
+            assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+        }
+        assert_eq!(c.mine, None, "nothing of the user's own to keep");
+        c.look.rim = Rim::Strong;
+        let own = c.look.clone();
+        c.wear(&ready[0].1);
+        assert_eq!(c.mine.as_ref(), Some(&own));
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+        assert!(Look::from_code("isla:nonsense").is_none() && Look::from_code("hello").is_none());
+    }
+    #[test]
+    fn every_tone_can_be_read() {
+        for tone in Tone::ALL {
+            for h in (0..360).step_by(30) {
+                for dark in [true, false] {
+                    let p = Look { tone: *tone, ..Default::default() }.palette(dark, crate::color::vivid(Color::from_hsl(h as f32, 0.9, 0.4)));
+                    assert!(p.text.contrast(p.solid) > 7.0, "{tone:?} {h} {dark}");
+                }
+            }
+        }
     }
     #[test]
     fn icons_in_the_background_come_to_the_clock_when_asked() {

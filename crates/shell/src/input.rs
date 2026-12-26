@@ -562,6 +562,11 @@ impl App {
                 }
             }
             Slide::Tint => self.set(|c| c.look.tint = 0.3 + 0.65 * v),
+            Slide::Hue => {
+                use smooth_core::color::{vivid, Color};
+                let hex = vivid(Color::from_hsl(v * 359.0, 0.8, 0.62)).hex();
+                self.set(|c| c.look.accent = hex)
+            }
         }
     }
     fn slide_end(&mut self, s: &Slide) {

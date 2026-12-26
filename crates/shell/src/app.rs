@@ -10,7 +10,7 @@ use crate::views::topic;
 use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
 use smooth_core::agents::{Agent, Phase};
-use smooth_core::color::{Color, Palette};
+use smooth_core::color::Color;
 use smooth_core::config::{Agents, Config, Edge, Glass, Hide, Island, Lang, MotionSpeed, MotionStyle, Seat, Theme};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
@@ -37,6 +37,10 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
     Minute,
+    /// The clock on the bar shows seconds.
+    Clock,
+    /// A test: put on the next of the ready looks.
+    Parade,
     Second,
     Stats,
     /// Something the pill shows has run out.
@@ -239,6 +243,7 @@ impl App {
         let (link, rx) = Link::new(host);
         let gfx = Gfx::new()?;
         gfx.shared.set_family(&cfg.look.font);
+        gfx.shared.corners.set(cfg.look.corners.factor());
         let mut st = State::new(cfg, look);
         st.tools = crate::tools::Found::look();
         st.user = util::user_name();
@@ -333,7 +338,10 @@ impl App {
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
+        if run.trial && std::env::var("SMOOTH_TEST").is_ok_and(|v| v == "looks") {
+            a.after(Tick::Parade, 4000);
+        }
+        for t in [Tick::Minute, Tick::Clock, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
         a.arrived();
@@ -521,6 +529,22 @@ impl App {
 
     fn tick(&mut self, t: Tick) {
         match t {
+            Tick::Parade => {
+                let all = smooth_core::config::Look::ready();
+                let now = all.iter().position(|l| self.st.cfg.look.wears(&l.1)).unwrap_or(0);
+                let next = all[(now + 1) % all.len()].1.clone();
+                self.set(move |c| c.wear(&next));
+                self.after(Tick::Parade, 2500);
+            }
+            Tick::Clock => {
+                if self.st.cfg.look.seconds {
+                    self.st.now = util::local_now();
+                    if self.visible && !self.game {
+                        self.dirty |= topic::SECONDS;
+                    }
+                    self.after(Tick::Clock, 1000 - util::millis() as u64 + 5);
+                }
+            }
             Tick::Minute => {
                 self.st.now = util::local_now();
                 self.dirty |= topic::CLOCK | topic::AGENDA;
@@ -1106,7 +1130,7 @@ impl App {
             },
             reduced: !sys.animations,
         };
-        self.st.pal = Palette::new(dark, accent, cfg.look.tint);
+        self.st.pal = cfg.look.palette(dark, accent);
     }
     /// Without transparency in Windows there is nothing to blur.
     fn solid(&self) -> bool {
@@ -1593,7 +1617,7 @@ impl App {
             }
             What::Settings(_) => {
                 let c = &self.st.cfg;
-                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
+                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Accent, &c.look.accent), (Field::Words, &c.look.words), (Field::Github, &c.feeds.github)] {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();
@@ -1961,6 +1985,20 @@ impl App {
         if was.look != now.look || was.general.language != now.general.language {
             if was.look.font != now.look.font {
                 self.gfx.shared.set_family(&now.look.font);
+            }
+            self.gfx.shared.corners.set(now.look.corners.factor());
+            // Fields that show the same setting as a slider or a row of buttons follow them.
+            for (f, t) in [(Field::Font, &now.look.font), (Field::Accent, &now.look.accent)] {
+                if self.st.field != Some(f) {
+                    self.st.drafts.insert(f, TextBox::new(t));
+                }
+            }
+            if now.look.seconds && !was.look.seconds {
+                self.after(Tick::Clock, 0);
+            }
+            if was.look.strip() != now.look.strip() {
+                self.reserve();
+                self.look_around();
             }
             self.look();
             if was.look.glass != now.look.glass {

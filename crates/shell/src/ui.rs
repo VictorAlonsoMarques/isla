@@ -3,6 +3,7 @@
 use crate::state::*;
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
 use smooth_core::color::{Color, Palette};
+use smooth_core::config::Mark;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
 
@@ -139,7 +140,7 @@ pub enum Drawn {
     Letter(String),
     Dot(Color),
     /// The mark of Start.
-    Mark,
+    Mark(Mark),
 }
 impl PartialEq for Drawn {
     fn eq(&self, o: &Self) -> bool {
@@ -147,7 +148,7 @@ impl PartialEq for Drawn {
             (Drawn::Icon(a, x), Drawn::Icon(b, y)) => Rc::ptr_eq(a, b) && x == y,
             (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
-            (Drawn::Mark, Drawn::Mark) => true,
+            (Drawn::Mark(a), Drawn::Mark(b)) => a == b,
             _ => false,
         }
     }
@@ -282,6 +283,11 @@ impl<'a, 'p> Ui<'a, 'p> {
         self.p.fill(r, q, self.c.track);
         let fill = rect(r.x, r.y, (r.h + (r.w - r.h) * v).max(r.h), r.h);
         self.p.fill(fill, q, self.c.accent);
+        // Something to hold on to.
+        let knob = rect(fill.right() - r.h * 0.34, r.y + r.h * 0.26, 3.6, r.h * 0.48);
+        if glyph.is_none() || v > 0.12 {
+            self.p.fill(knob, 1.8, self.c.on_accent.alpha(0.75));
+        }
         if let Some(gl) = glyph {
             self.p.icon(gl, rect(r.x, r.y, r.h, r.h), (r.h * 0.44).min(17.0), self.c.on_accent);
         }
@@ -392,8 +398,24 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
+        Drawn::Mark(Mark::Windows) => {
+            let s = r.h * 0.37;
+            for (i, j) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                p.fill(rect(r.cx() + if i == 0 { -s - 0.8 } else { 0.8 }, r.cy() + if j == 0 { -s - 0.8 } else { 0.8 }, s, s), 1.6, c.accent.mix(c.text, 0.15 * (i + j) as f32));
+            }
+        }
+        Drawn::Mark(Mark::Dots) => {
+            for i in 0..9 {
+                let (x, y) = ((i % 3 - 1) as f32, (i / 3 - 1) as f32);
+                p.circle(r.cx() + x * r.h * 0.29, r.cy() + y * r.h * 0.29, r.h * 0.092, if i == 4 { c.accent } else { c.text });
+            }
+        }
+        Drawn::Mark(Mark::Ring) => {
+            p.ring(r.cx(), r.cy(), r.h * 0.33, r.h * 0.12, 1.0, c.accent, c.accent);
+            p.circle(r.cx(), r.cy(), r.h * 0.1, c.text);
+        }
         // Four drops around a point.
-        Drawn::Mark => {
+        Drawn::Mark(Mark::Drops) => {
             for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
                 let s = r.h * 0.285;
                 let q = rect(r.cx() + if dx < 0.0 { -s - 1.0 } else { 1.0 }, r.cy() + if dy < 0.0 { -s - 1.0 } else { 1.0 }, s, s);

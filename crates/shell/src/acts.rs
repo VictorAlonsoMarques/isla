@@ -613,7 +613,17 @@ impl App {
                     self.say(tr("There is no such file"), &from);
                 }
             }
-            Field::Name | Field::Font | Field::Github => self.set_field(None),
+            Field::Name | Field::Font | Field::Github | Field::Accent | Field::Words => self.set_field(None),
+            Field::Style => match smooth_core::config::Look::from_code(&text) {
+                Some(l) => {
+                    clear(self);
+                    self.set_field(None);
+                    self.set(|c| c.wear(&l));
+                    self.say(tr("Style applied"), "");
+                }
+                None if text.trim().is_empty() => {}
+                None => self.say(tr("That is not a style"), tr("It starts with “isla:”")),
+            },
         }
     }
     /// Fields that hold a setting take effect when they are left.
@@ -623,6 +633,13 @@ impl App {
         match f {
             Field::Name => self.set(|c| c.general.name = t),
             Field::Font => self.set(|c| c.look.font = t),
+            Field::Words => self.set(|c| c.look.words = t),
+            Field::Accent => {
+                if t.is_empty() || smooth_core::color::Color::parse(&t).is_some() {
+                    let t = if t.is_empty() || t.starts_with('#') { t } else { format!("#{t}") };
+                    self.set(|c| c.look.accent = t.to_lowercase())
+                }
+            }
             Field::Github => {
                 // A pasted address of the profile is fine too.
                 let name = t.trim_end_matches('/').rsplit(['/', '@']).next().unwrap_or("").to_string();

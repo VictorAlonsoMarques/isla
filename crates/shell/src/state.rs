@@ -80,8 +80,10 @@ pub enum Menu {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     General,
+    Styles,
     Look,
     Bar,
+    Parts,
     Home,
     Search,
     Alerts,
@@ -92,7 +94,8 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 13] =
+        [Page::General, Page::Styles, Page::Look, Page::Bar, Page::Parts, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -117,6 +120,12 @@ pub enum Field {
     Limits,
     Name,
     Font,
+    /// A colour as `#rrggbb`.
+    Accent,
+    /// What the pill says at rest.
+    Words,
+    /// The appearance of somebody else, as text.
+    Style,
     Filter,
     /// The search in what was copied.
     Clips,
@@ -129,6 +138,8 @@ pub enum Slide {
     App(String),
     Seek,
     Tint,
+    /// The colour of the accent.
+    Hue,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -441,7 +452,7 @@ impl State {
         let accent = smooth_core::color::rgb(0x7aa2f7);
         let now = os::util::local_now();
         State {
-            pal: Palette::new(true, accent, cfg.look.tint),
+            pal: cfg.look.palette(true, accent),
             cfg,
             look,
             accent,
@@ -593,13 +604,13 @@ impl State {
             Pill::Code
         } else if self.timer.is_some() {
             Pill::Timer
-        } else if self.track.as_ref().is_some_and(|t| t.playing) {
+        } else if self.cfg.look.music && self.track.as_ref().is_some_and(|t| t.playing) {
             Pill::Media
         } else if let Some(i) = self.next_event() {
             Pill::Next(i)
         } else if !self.busy_agents().is_empty() {
             Pill::Agents
-        } else if self.track.is_some() {
+        } else if self.cfg.look.music && self.track.is_some() {
             Pill::Media
         } else {
             Pill::Idle

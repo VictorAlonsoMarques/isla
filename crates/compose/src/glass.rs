@@ -103,6 +103,7 @@ pub struct Glass {
     visible: Cell<bool>,
     pressed: Cell<bool>,
     lifted: Cell<f32>,
+    bare: Cell<bool>,
     fade_until: Cell<Option<Instant>>,
     /// Blurs what other glass of the same window shows underneath.
     frost: RefCell<Option<SpriteVisual>>,
@@ -179,6 +180,7 @@ impl Glass {
             visible: Cell::new(false),
             pressed: Cell::new(false),
             lifted: Cell::new(0.0),
+            bare: Cell::new(false),
             fade_until: Cell::new(None),
             frost: RefCell::new(None),
         })
@@ -352,6 +354,17 @@ impl Glass {
             return Ok(());
         }
         go(&self.root, h!("Offset.Y"), None, dy, on, Duration::ZERO)
+    }
+    /// Without the glass only the content is left: it stands on something else.
+    pub fn bare(&self, on: bool, time: Duration) -> Result<()> {
+        if self.bare.replace(on) == on {
+            return Ok(());
+        }
+        let to = if on { 0.0 } else { 1.0 };
+        fade(&self.shadow, None, to, time, Duration::ZERO)?;
+        fade(&self.backdrop, None, to, time, Duration::ZERO)?;
+        fade(&self.tint, None, to, time, Duration::ZERO)?;
+        fade(&self.rim, None, to, time, Duration::ZERO)
     }
     /// The point that stays while the glass grows, for expressions about it.
     pub(crate) fn rest(&self, v: &Visual) -> Result<()> {

@@ -42,9 +42,21 @@ pub struct Shared {
     formats: RefCell<HashMap<Key, IDWriteTextFormat>>,
     family: RefCell<(HSTRING, HSTRING)>,
     round: ID2D1StrokeStyle,
+    /// How much is left of every corner; see `soften`.
+    pub corners: std::cell::Cell<f32>,
     /// Figures of equal width, so clocks and percentages do not wobble.
     tabular: IDWriteTypography,
     widths: RefCell<Widths>,
+}
+
+/// The radius of a corner on something that large. Small round things and circles stay round.
+pub fn soften(radius: f32, w: f32, h: f32, by: f32) -> f32 {
+    let side = w.min(h);
+    if radius * 2.0 >= side - 1.0 && (side < 28.0 || (w - h).abs() < 1.0) {
+        radius
+    } else {
+        radius.min(side / 2.0) * by
+    }
 }
 
 /// The size of a line of text, by its text, size and weight.
@@ -62,6 +74,7 @@ impl Shared {
                 tabular,
                 widths: Default::default(),
                 formats: Default::default(),
+                corners: std::cell::Cell::new(1.0),
                 family: RefCell::new(("Segoe UI Variable Text".into(), "Segoe UI Variable Display".into())),
                 round: factory.cast::<ID2D1Factory>()?.CreateStrokeStyle(&cap, None)?,
             })
@@ -226,13 +239,13 @@ impl<'a> Painter<'a> {
         if col.a <= 0.0 || a.w <= 0.0 || a.h <= 0.0 || !self.sees(a) {
             return;
         }
-        let q = radius.min(a.w / 2.0).min(a.h / 2.0);
+        let q = soften(radius, a.w, a.h, self.shared().corners.get()).min(a.w / 2.0).min(a.h / 2.0);
         if let Some(b) = self.brush(col) {
             unsafe { self.dc.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: q, radiusY: q }, &b) }
         }
     }
     pub fn fill_gradient(&self, a: Rect, radius: f32, stops: &[(f32, Color)], horizontal: bool) {
-        let q = radius.min(a.w / 2.0).min(a.h / 2.0);
+        let q = soften(radius, a.w, a.h, self.shared().corners.get()).min(a.w / 2.0).min(a.h / 2.0);
         let end = if horizontal { (a.right(), a.y) } else { (a.x, a.bottom()) };
         if let Some(b) = self.gradient(stops, (a.x, a.y), end) {
             unsafe { self.dc.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: q, radiusY: q }, &b) }
@@ -240,7 +253,7 @@ impl<'a> Painter<'a> {
     }
     pub fn stroke(&self, a: Rect, radius: f32, width: f32, col: Color) {
         let a = a.inset(width / 2.0, width / 2.0);
-        let q = (radius - width / 2.0).max(0.0).min(a.w / 2.0).min(a.h / 2.0);
+        let q = (soften(radius, a.w, a.h, self.shared().corners.get()) - width / 2.0).max(0.0).min(a.w / 2.0).min(a.h / 2.0);
         if let Some(b) = self.brush(col) {
             unsafe { self.dc.DrawRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: q, radiusY: q }, &b, width, None) }
         }

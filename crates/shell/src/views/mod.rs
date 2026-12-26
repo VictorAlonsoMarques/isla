@@ -42,6 +42,7 @@ pub mod topic {
     pub const PILL: u32 = 1 << 21;
     pub const VIEW: u32 = 1 << 22;
     pub const UPDATE: u32 = 1 << 23;
+    pub const SECONDS: u32 = 1 << 24;
     pub const ALL: u32 = u32::MAX;
 }
 
@@ -76,7 +77,7 @@ pub fn topics(w: &What) -> u32 {
     use topic::*;
     match w {
         What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS,
-        What::Island(I::Status) => CLOCK | NET | SOUND | POWER | WEATHER | PRIVACY,
+        What::Island(I::Status) => CLOCK | SECONDS | NET | SOUND | POWER | WEATHER | PRIVACY,
         What::Island(I::Apps) | What::Widget(I::Apps) => APPS | ICONS,
         What::Island(I::Tray) => TRAY | ICONS,
         What::Island(I::Tools) | What::Widget(I::Tools) => ICONS,
@@ -191,15 +192,16 @@ fn swatch(t: &str) -> Option<smooth_core::color::Color> {
 }
 
 /// Corner radius of the glass.
-pub fn radius(w: &What, h: f32) -> f32 {
-    match w {
-        What::Island(_) => (h / 2.0).min(24.0),
+pub fn radius(st: &State, w: &What, h: f32) -> f32 {
+    let q = match w {
+        What::Island(_) => (h / 2.0).min(30.0),
         What::Menu(_) => 18.0,
         What::Carried(_) => 15.0,
         What::Tip(_) => 11.0,
         What::Widget(_) | What::Weather | What::Windows(_) | What::Tool(_) => 24.0,
         _ => 28.0,
-    }
+    };
+    q * st.cfg.look.corners.factor()
 }
 
 pub fn draw(ui: &mut Ui, w: &What) {

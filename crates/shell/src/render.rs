@@ -5,8 +5,8 @@ use crate::ui::*;
 use crate::{layout, views};
 use smooth_compose::{Bitmap, Gfx, Painter};
 use smooth_core::agents::{Agent, Phase};
-use smooth_core::color::{rgb, Color, Palette};
-use smooth_core::config::{Agents, Config, Island};
+use smooth_core::color::{rgb, Color};
+use smooth_core::config::{Agents, Config, Island, Look, Shell, Theme};
 use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Sky, Town, Weather};
@@ -40,6 +40,16 @@ pub fn run(args: &[String]) -> Result<()> {
         let gfx = Gfx::new()?;
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
+        // One of the ready looks, or a code like those people give each other.
+        if let Some(l) = val("look").and_then(|n| Look::from_code(n).or_else(|| Look::ready().into_iter().find(|r| r.0.eq_ignore_ascii_case(n)).map(|r| r.1))) {
+            st.cfg.look.wear(&l);
+            let dark = match l.theme {
+                Theme::Auto => !has("light"),
+                t => t == Theme::Dark,
+            };
+            st.pal = l.palette(dark, Color::parse(&l.accent).unwrap_or(st.accent));
+            gfx.shared.corners.set(l.corners.factor());
+        }
         let name = args.first().map_or("bar", |s| s.as_str());
         if name == "layers" {
             let dir = std::path::PathBuf::from(args.get(1).map_or(".", |s| s.as_str()));
@@ -156,7 +166,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             match name {
                 "tray" => return Some(vec![]),
                 "tray-quick" => What::Quick(Quick::Main),
-                _ => What::Settings(Page::Bar),
+                _ => What::Settings(Page::Parts),
             }
         }
         "wifi" => What::Quick(Quick::Wifi),
@@ -342,7 +352,7 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
                 sprites.push(serde_json::json!({ "key": s.key, "at": four(s.r), "file": name }));
             }
             let view = serde_json::json!({
-                "file": file(""), "at": four(r), "radius": views::radius(&what, r.h), "sprites": sprites,
+                "file": file(""), "at": four(r), "radius": views::radius(&st, &what, r.h), "sprites": sprites,
                 "ring": out.ring.map(|(r, q)| serde_json::json!([r.x, r.y, r.w, r.h, q])),
                 "wave": out.wave.map(|(r, c)| serde_json::json!({ "at": four(r), "colour": hex(c) })),
                 "caret": out.caret.map(four),
@@ -379,12 +389,16 @@ fn agent(title: &str, phase: Phase) -> Agent {
 }
 
 fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
+    // These corners are what they should be already.
+    let was = p.shared().corners.replace(1.0);
+    let k = st.cfg.look.shadow.factor();
     for i in (1..=14).rev() {
         let g = i as f32 * 1.6;
-        p.fill(rect(r.x - g, r.y - g + 5.0, r.w + 2.0 * g, r.h + 2.0 * g), radius + g, Color::BLACK.alpha(if st.pal.dark { 0.018 } else { 0.007 }));
+        p.fill(rect(r.x - g, r.y - g + 5.0, r.w + 2.0 * g, r.h + 2.0 * g), radius + g, Color::BLACK.alpha(k * if st.pal.dark { 0.018 } else { 0.007 }));
     }
     p.fill_gradient(r, radius, &[(0.0, st.pal.tint.0), (1.0, st.pal.tint.1)], false);
     p.stroke(r, radius, 1.0, st.pal.rim);
+    p.shared().corners.set(was);
 }
 
 /// One view the way the compositor would show it.
@@ -452,16 +466,27 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
         match list.first() {
             None => {
                 let all = layout::islands(st, sh, &mut ctx, None);
+                let l = &st.cfg.look;
+                let y = layout::line(st, ctx) + h - ctx.h;
+                match (l.shell, all.first(), all.last()) {
+                    (Shell::Joined, Some(a), Some(b)) => glass(p, st, rect(a.1.x, y - l.pill() / 2.0, b.1.right() - a.1.x, l.pill()), views::radius(st, &What::Island(Island::Pill), l.pill())),
+                    (Shell::Full, ..) => glass(p, st, rect(-2.0, h - l.strip(), w + 4.0, l.strip() + 2.0), 0.0),
+                    _ => {}
+                }
                 for (i, r) in all {
                     let r = r.offset(0.0, h - ctx.h);
                     let what = What::Island(i);
-                    glass(p, st, r, views::radius(&what, r.h));
+                    if l.shell != Shell::Islands {
+                        view(p, st, ctx, &what, r);
+                        continue;
+                    }
+                    glass(p, st, r, views::radius(st, &what, r.h));
                     view(p, st, ctx, &what, r);
                 }
             }
             Some(x) => {
                 let r = rect(40.0, 40.0, w - 80.0, h - 80.0);
-                glass(p, st, r, views::radius(x, r.h));
+                glass(p, st, r, views::radius(st, x, r.h));
                 view(p, st, ctx, x, r);
             }
         }
@@ -502,7 +527,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         }
         st.wallpaper = Some(Bitmap::new(p.w, p.h, p.bgra));
     }
-    st.pal = Palette::new(dark, st.accent, st.cfg.look.tint);
+    st.pal = st.cfg.look.palette(dark, st.accent);
     let app = |id: &str, name: &str, t: &str| os::apps::App { id: id.into(), name: name.into(), target: t.into(), ..Default::default() };
     st.apps = vec![
         app("Microsoft.Windows.Explorer", "Explorer", ""),
