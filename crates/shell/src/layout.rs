@@ -100,6 +100,11 @@ fn align(row: &mut [Placed<Island>], to: Align, width: f32, gap: f32) {
     }
 }
 
+/// The button of Start, which is the first thing on the island of the apps.
+pub fn start_button(st: &State, apps: Rect) -> Rect {
+    rect(apps.x + bar::APPS_LEAD, apps.y, st.cfg.look.slot(), apps.h)
+}
+
 /// A panel of size `s` that floats next to `from`, away from the edge.
 pub fn above(st: &State, ctx: Ctx, from: Rect, s: (f32, f32), gap: f32) -> Rect {
     let x = (from.cx() - s.0 / 2.0).clamp(MARGIN, (ctx.w - s.0 - MARGIN).max(MARGIN));

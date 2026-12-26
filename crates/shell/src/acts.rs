@@ -33,8 +33,9 @@ impl App {
             Slot::Pop if self.shown.floats => (self.shown.panel.as_ref().map(|p| p.from), grows_from(&w).is_some()),
             _ => (matches!(w, What::Windows(_)).then_some(at.from), false),
         };
+        let button = self.start_button(&w, at.monitor).is_some();
         self.open(w, Some(at.monitor), from);
-        self.shown.floats = floats;
+        self.shown.floats = floats || button;
     }
     pub fn act(&mut self, a: Act, at: At) {
         // A menu is gone once something was chosen from it.

@@ -796,6 +796,15 @@ impl Surface {
     fn shape(&self, cx: &Cx, r: Rect) -> Shape {
         Shape { rect: px(r, cx.scale), radius: views::radius(cx.st, &self.what, r.h) * cx.scale }
     }
+    /// Start out as `from` and grow into where it belongs.
+    pub fn grow_from(&mut self, cx: &Cx, from: Rect, spring: Option<Spring>) -> Result<()> {
+        self.glass.move_to(self.shape(cx, from), None)?;
+        self.glass.move_to(self.shape(cx, self.rect), spring)
+    }
+    /// Shrink back into `to`.
+    pub fn shrink_to(&mut self, cx: &Cx, to: Rect, spring: Option<Spring>) -> Result<()> {
+        self.glass.move_to(self.shape(cx, to), spring)
+    }
     /// Show `what` at `r`. Paints only when `dirty` touches what is shown.
     pub fn update(&mut self, cx: &Cx, what: &What, r: Rect, dirty: u32, spring: Option<Spring>) -> Result<()> {
         let key = views::key(cx.st, what);

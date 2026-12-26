@@ -615,3 +615,5 @@ Pier = Muelle
 Neon = Neón
 Minimal = Mínimo
 Without a background the wallpaper decides what can be read: light theme for a light one, dark for a dark one. = Sin fondo, se lee según tu fondo de pantalla: tema claro si es claro, oscuro si es oscuro.
+Volume mixer = Mezclador de volumen
+Open the Windows mixer = Abrir el mezclador de Windows

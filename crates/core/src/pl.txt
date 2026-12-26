@@ -598,3 +598,5 @@ Pier = Molo
 Neon = Neon
 Minimal = Minimalny
 Without a background the wallpaper decides what can be read: light theme for a light one, dark for a dark one. = Bez tła czytelność zależy od tapety: jasny motyw do jasnej, ciemny do ciemnej.
+Volume mixer = Mikser głośności
+Open the Windows mixer = Otwórz mikser Windows

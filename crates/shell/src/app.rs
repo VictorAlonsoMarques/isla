@@ -338,7 +338,7 @@ impl App {
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        if run.trial && std::env::var("SMOOTH_TEST").is_ok_and(|v| v == "looks") {
+        if run.trial && std::env::var("SMOOTH_TEST").is_ok_and(|v| v == "looks" || v == "start") {
             a.after(Tick::Parade, 4000);
         }
         for t in [Tick::Minute, Tick::Clock, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
@@ -529,6 +529,7 @@ impl App {
 
     fn tick(&mut self, t: Tick) {
         match t {
+            Tick::Parade if std::env::var("SMOOTH_TEST").is_ok_and(|v| v == "start") => self.open(What::Start, Some(self.here()), None),
             Tick::Parade => {
                 let all = smooth_core::config::Look::ready();
                 let now = all.iter().position(|l| self.st.cfg.look.wears(&l.1)).unwrap_or(0);
@@ -1529,13 +1530,15 @@ impl App {
             What::Tool(_) => Island::Tools,
             _ => Island::Pill,
         };
-        let from = from.or_else(|| {
+        // The list of apps comes out of its own button, wherever on the bar that is.
+        let button = self.start_button(&what, monitor);
+        let from = button.or(from).or_else(|| {
             let s = self.screen(monitor)?;
             s.island(island).or_else(|| s.island(Island::Pill))
         });
         let fresh = self.panel() != Some(&what);
         let was = std::mem::take(&mut self.soft);
-        self.shown.floats = false;
+        self.shown.floats = button.is_some();
         self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)) });
         self.passing = None;
         self.shown.tip = None;
@@ -1561,6 +1564,10 @@ impl App {
                 }
             }
         }
+    }
+    pub fn start_button(&self, what: &What, monitor: isize) -> Option<Rect> {
+        let apps = self.screen(monitor)?.island(Island::Apps).filter(|_| *what == What::Start)?;
+        Some(crate::layout::start_button(&self.st, apps))
     }
     /// Open by pointing: no keyboard, and it leaves with the pointer.
     pub fn open_soft(&mut self, what: What, monitor: isize, from: Rect) {

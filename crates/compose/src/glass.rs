@@ -385,6 +385,22 @@ impl Glass {
         fade(&self.root, Some(0.0), 1.0, time, Duration::ZERO)?;
         zoom(&self.root, Some(0.93), 1.0, time)
     }
+    /// Appear and disappear without changing size, for glass that grows out of something.
+    pub fn fade_in(&self, time: Duration) -> Result<()> {
+        self.show()?;
+        if time.is_zero() {
+            return Ok(());
+        }
+        fade(&self.root, Some(0.0), 1.0, time, Duration::ZERO)
+    }
+    pub fn fade_out(&self, time: Duration, after: Duration) -> Result<()> {
+        if time.is_zero() || !self.visible() {
+            return self.hide();
+        }
+        self.visible.set(false);
+        self.fade_until.set(Some(Instant::now() + after + time));
+        fade(&self.root, None, 0.0, time, after)
+    }
     pub fn pop_out(&self, time: Duration) -> Result<()> {
         if time.is_zero() || !self.visible() {
             return self.hide();

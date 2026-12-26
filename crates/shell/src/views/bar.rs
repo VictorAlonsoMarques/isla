@@ -16,6 +16,8 @@ const PILL_H: f32 = 46.0;
 const TRAY_SLOT: f32 = 30.0;
 /// The sprite of the mark, among those of the apps.
 const START: &str = "start:";
+/// Before the button of Start on its island.
+pub const APPS_LEAD: f32 = 5.0;
 /// The picture of a screenshot in the pill.
 const SHOT_H: f32 = 34.0;
 const SHOT_GAP: f32 = 6.0;
@@ -495,7 +497,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let (icon, slot) = (look.icon(), look.slot());
     // What lights up under the pointer.
     let (w, h) = ((icon + 12.0).min(slot), icon + 8.0);
-    f.gap(5.0);
+    f.gap(APPS_LEAD);
     f.add(slot, |ui, r| {
         let a = r.center(w, h);
         ui.out.sprites.push(Sprite { key: START.into(), r: a.center(icon, icon), draw: Drawn::Mark(look.mark), magnify: true });

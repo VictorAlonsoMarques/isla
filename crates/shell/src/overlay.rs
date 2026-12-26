@@ -377,6 +377,9 @@ impl Overlay {
         // What floats: at most one popover, one sheet, one menu, one tooltip.
         let floating = |p: &Option<Panel>, sheet: bool| p.clone().filter(|p| shown.grows(&p.what).is_none() && in_the_middle(&p.what) == sheet);
         let apps = places.iter().find(|i| i.0 == Island::Apps && st.cfg.bar.magnify).map(|i| i.1);
+        // Where the button of Start is now; the bar may have moved since the list was asked for.
+        let button = places.iter().find(|i| i.0 == Island::Apps).map(|i| layout::start_button(st, i.1));
+        let from_of = |p: &Panel| button.filter(|_| p.what == What::Start).unwrap_or(p.from);
         let rect_of = |p: &Panel| {
             let s = views::size(st, &sh, cx.ctx, &p.what);
             match &p.what {
@@ -386,11 +389,13 @@ impl Overlay {
                 What::Tip(_) => {
                     layout::above(st, cx.ctx, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { 19.0 + (st.cfg.look.zoom.factor() - 1.15) * st.cfg.look.icon() } else { 9.0 })
                 }
-                _ => layout::above(st, cx.ctx, p.from, s, 10.0),
+                _ => layout::above(st, cx.ctx, from_of(p), s, 10.0),
             }
         };
         let slots = [(&mut self.pop, floating(&panel, false), edge), (&mut self.sheet, floating(&panel, true), (0.5, 0.5)), (&mut self.menu, menu, (0.0, 0.0)), (&mut self.tip, tip, edge)];
         for (slot, want, anchor) in slots {
+            // The button itself, as the small square the list of apps grows out of and back into.
+            let seed = button.map(|b| rect(b.cx() - b.h / 2.0, b.y, b.h, b.h));
             match (slot.as_mut(), want) {
                 (Some(s), Some(p)) => {
                     let r = rect_of(&p);
@@ -399,20 +404,35 @@ impl Overlay {
                 }
                 (None, Some(p)) => {
                     let r = rect_of(&p);
-                    let s = Surface::new(&cx, &self.style, size, &p.what, r, anchor)?;
+                    let seed = seed.filter(|_| p.what == What::Start);
+                    // It stays on the side of the button while it grows.
+                    let anchor = seed.map_or(anchor, |b| (((b.cx() - r.x) / r.w).clamp(0.0, 1.0), if bottom { 1.0 } else { 0.0 }));
+                    let mut s = Surface::new(&cx, &self.style, size, &p.what, r, anchor)?;
                     self.panels.Children()?.InsertAtTop(&s.glass.root)?;
                     let at = match &p.what {
                         What::Menu(_) => (p.from.x, p.from.y),
                         _ if anchor == (0.5, 0.5) => (r.cx(), r.cy()),
-                        _ => (p.from.cx(), if bottom { r.bottom() } else { r.y }),
+                        _ => (from_of(&p).cx(), if bottom { r.bottom() } else { r.y }),
                     };
                     let time = if p.what == What::Switcher { motion.popover().mul_f32(0.6) } else { motion.popover() };
-                    s.glass.pop_in((at.0 * self.scale, at.1 * self.scale), time)?;
+                    match seed {
+                        Some(b) => {
+                            s.glass.fade_in(motion.content_out())?;
+                            s.grow_from(&cx, b, motion.panel())?;
+                        }
+                        None => s.glass.pop_in((at.0 * self.scale, at.1 * self.scale), time)?,
+                    }
                     *slot = Some(s);
                 }
                 (Some(_), None) => {
-                    let s = slot.take().unwrap();
-                    s.glass.pop_out(motion.popover().mul_f32(0.8))?;
+                    let mut s = slot.take().unwrap();
+                    match seed.filter(|_| s.what == What::Start && motion.panel().is_some()) {
+                        Some(b) => {
+                            s.shrink_to(&cx, b, motion.retreat())?;
+                            s.glass.fade_out(motion.content_out(), motion.popover().mul_f32(0.6))?;
+                        }
+                        None => s.glass.pop_out(motion.popover().mul_f32(0.8))?,
+                    }
                     self.leaving.push((s, None));
                 }
                 (None, None) => {}
