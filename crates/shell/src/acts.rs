@@ -44,6 +44,16 @@ impl App {
         }
         match a {
             Act::None | Act::Slide(_) => {}
+            Act::Undo => self.undo(),
+            Act::Part(p, n) => {
+                if self.panel() != Some(&What::Settings(p)) {
+                    self.open_at(What::Settings(p), at);
+                }
+                self.set_field(None);
+                self.st.drafts.remove(&Field::Option);
+                self.st.part = n;
+                self.dirty |= topic::VIEW;
+            }
             Act::Open(What::Menu(m)) => {
                 // A menu of the bar has nothing to do with the panel that is open next to it.
                 if matches!(at.slot, Slot::Bar(i) if self.panel().is_some_and(|p| self.shown.grows(p) != Some(i))) {
@@ -539,7 +549,7 @@ impl App {
             a.dirty |= topic::EDIT;
         };
         match f {
-            Field::Search | Field::Filter | Field::Clips => {}
+            Field::Search | Field::Filter | Field::Clips | Field::Option => {}
             Field::Todo | Field::Agenda => {
                 let today = self.st.today();
                 // On another day's page a day has to be named only to mean a different one.

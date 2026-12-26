@@ -220,6 +220,8 @@ pub struct App {
     /// Bring what is selected into view after the next painting.
     pub reveal: bool,
     apps_at: Option<Instant>,
+    /// When the settings were last changed.
+    changed: Option<Instant>,
     /// How long to wait before each further look at them, the next one last.
     apps_again: Vec<u64>,
     /// About updates, from one run to the next.
@@ -320,6 +322,7 @@ impl App {
             taking: None,
             reveal: false,
             apps_at: None,
+            changed: None,
             apps_again: vec![],
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
@@ -338,7 +341,7 @@ impl App {
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        if run.trial && std::env::var("SMOOTH_TEST").is_ok_and(|v| v == "looks" || v == "start") {
+        if run.trial && std::env::var("SMOOTH_TEST").is_ok_and(|v| ["looks", "start", "settings"].contains(&v.as_str())) {
             a.after(Tick::Parade, 4000);
         }
         for t in [Tick::Minute, Tick::Clock, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
@@ -530,6 +533,7 @@ impl App {
     fn tick(&mut self, t: Tick) {
         match t {
             Tick::Parade if std::env::var("SMOOTH_TEST").is_ok_and(|v| v == "start") => self.open(What::Start, Some(self.here()), None),
+            Tick::Parade if std::env::var("SMOOTH_TEST").is_ok_and(|v| v == "settings") => self.try_settings(),
             Tick::Parade => {
                 let all = smooth_core::config::Look::ready();
                 let now = all.iter().position(|l| self.st.cfg.look.wears(&l.1)).unwrap_or(0);
@@ -1537,6 +1541,9 @@ impl App {
             s.island(island).or_else(|| s.island(Island::Pill))
         });
         let fresh = self.panel() != Some(&what);
+        if !matches!(self.panel(), Some(What::Settings(_))) {
+            self.st.undo.clear();
+        }
         let was = std::mem::take(&mut self.soft);
         self.shown.floats = button.is_some();
         self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)) });
@@ -1548,6 +1555,10 @@ impl App {
         if fresh {
             self.switch_cursor = matches!(what, What::Switcher).then(|| self.pointer());
             self.st.switch_hover = None;
+        }
+        if fresh && matches!(what, What::Settings(_)) {
+            self.st.part = 0;
+            self.st.drafts.remove(&Field::Option);
         }
         if fresh || was {
             self.prepare(&what);
@@ -1978,6 +1989,46 @@ impl App {
 
     // Settings and files.
 
+    /// A test: go through the settings as somebody would, and write down where that led.
+    fn try_settings(&mut self) {
+        use smooth_core::config::{IconSize, Size};
+        static STEP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let at = self.keyboard();
+        let set = |f: fn(&mut Config)| Act::Set(Rc::new(f));
+        let step = STEP.fetch_add(1, Relaxed);
+        match step {
+            0 => self.act(Act::Open(What::Settings(Page::Styles)), at),
+            1 => self.act(Act::Part(Page::Bar, 1), at),
+            2 => self.act(set(|c| c.look.icons = IconSize::Huge), at),
+            3 => self.act(set(|c| c.general.size = Size::Large), at),
+            4 => self.act(Act::Undo, at),
+            5 => self.act(Act::Undo, at),
+            6 => "sombra".chars().for_each(|c| self.typed(c)),
+            7 => self.act(Act::Part(Page::Look, 1), at),
+            _ => return,
+        }
+        let line = format!(
+            "{step} {:?} part {} icons {:?} size {:?} undo {} find {:?}\n",
+            self.panel(),
+            self.st.part,
+            self.st.cfg.look.icons,
+            self.st.cfg.general.size,
+            self.st.undo.len(),
+            self.st.draft(Field::Option)
+        );
+        let log = util::data_dir().join("steps.txt");
+        let _ = std::fs::write(&log, std::fs::read_to_string(&log).unwrap_or_default() + &line);
+        self.after(Tick::Parade, 1500);
+    }
+    /// Take back the last change of the settings.
+    pub fn undo(&mut self) {
+        let Some(c) = self.st.undo.pop() else { return };
+        let left = self.st.undo.len();
+        self.set(|x| *x = c);
+        self.st.undo.truncate(left);
+        self.changed = None;
+        self.dirty |= topic::VIEW;
+    }
     /// Change the settings and do whatever follows from the change.
     pub fn set(&mut self, f: impl FnOnce(&mut Config)) {
         let was = self.st.cfg.clone();
@@ -1989,13 +2040,23 @@ impl App {
         }
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
+        if matches!(self.panel(), Some(What::Settings(_))) {
+            // A slider that is being dragged is one change, not many.
+            if self.st.undo.is_empty() || self.changed.is_none_or(|t| t.elapsed().as_millis() > 500) {
+                self.st.undo.push(was.clone());
+                if self.st.undo.len() > 50 {
+                    self.st.undo.remove(0);
+                }
+            }
+            self.changed = Some(Instant::now());
+        }
         if was.look != now.look || was.general.language != now.general.language {
             if was.look.font != now.look.font {
                 self.gfx.shared.set_family(&now.look.font);
             }
             self.gfx.shared.corners.set(now.look.corners.factor());
             // Fields that show the same setting as a slider or a row of buttons follow them.
-            for (f, t) in [(Field::Font, &now.look.font), (Field::Accent, &now.look.accent)] {
+            for (f, t) in [(Field::Font, &now.look.font), (Field::Accent, &now.look.accent), (Field::Words, &now.look.words)] {
                 if self.st.field != Some(f) {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
@@ -2015,10 +2076,13 @@ impl App {
         }
         if was.general.size != now.general.size || was.bar.edge != now.bar.edge || was.bar.all_screens != now.bar.all_screens {
             let open = self.shown.panel.clone();
+            let (part, draft, undo) = (self.st.part, self.st.drafts.get(&Field::Option).cloned(), std::mem::take(&mut self.st.undo));
             self.start_over();
             // Stay in the settings while trying things out.
             if let Some(p) = open {
                 self.open(p.what, Some(p.monitor), None);
+                (self.st.part, self.st.undo) = (part, undo);
+                self.st.drafts.extend(draft.map(|d| (Field::Option, d)));
             }
         }
         let g = |c: &Config| {

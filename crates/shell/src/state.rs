@@ -70,6 +70,7 @@ pub enum Menu {
     Uninstall(String),
     File(String),
     Bar,
+    Island(Island),
     Power,
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
@@ -94,8 +95,12 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 13] =
-        [Page::General, Page::Styles, Page::Look, Page::Bar, Page::Parts, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    /// In groups: how it looks, how it works, what it is connected to.
+    pub const GROUPS: [&'static [Page]; 3] =
+        [&[Page::Styles, Page::Look, Page::Bar, Page::Parts], &[Page::General, Page::Home, Page::Search, Page::Alerts, Page::Keys], &[Page::Ai, Page::Feeds, Page::Privacy, Page::About]];
+    pub fn all() -> impl Iterator<Item = Page> {
+        Page::GROUPS.into_iter().flatten().copied()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -122,6 +127,8 @@ pub enum Field {
     Font,
     /// A colour as `#rrggbb`.
     Accent,
+    /// Finds a setting.
+    Option,
     /// What the pill says at rest.
     Words,
     /// The appearance of somebody else, as text.
@@ -232,6 +239,10 @@ pub enum Act {
     Copy(String),
     Town(Town),
     Set(Change),
+    /// Settings, at one of the parts of a page.
+    Part(Page, usize),
+    /// Take back the last change of the settings.
+    Undo,
     Autostart(bool),
     ClaudeSetup,
     /// Ask for a new version now.
@@ -436,6 +447,10 @@ pub struct State {
     /// What the list of copied things shows, and which part of them.
     pub clips: Vec<u64>,
     pub sort: Sort,
+    /// The part of the page of the settings.
+    pub part: usize,
+    /// The settings as they were before each change, since they were opened.
+    pub undo: Vec<Config>,
     /// Which of them, in search, in that list and in the switcher.
     pub selected: usize,
     pub screen_day: i64,
@@ -520,6 +535,8 @@ impl State {
             results: vec![],
             clips: vec![],
             sort: Sort::All,
+            part: 0,
+            undo: vec![],
             selected: 0,
             screen_day: 0,
             wifi_ask: None,

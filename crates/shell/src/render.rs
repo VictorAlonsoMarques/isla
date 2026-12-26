@@ -90,7 +90,7 @@ pub fn run(args: &[String]) -> Result<()> {
 }
 
 fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
-    let page = |s: &str| Page::ALL.into_iter().find(|p| format!("{p:?}").to_lowercase() == s);
+    let page = |s: &str| Page::all().find(|p| format!("{p:?}").to_lowercase() == s);
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
     Some(vec![match name {
         "bar" => return Some(vec![]),
@@ -189,7 +189,18 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "welcome1" => What::Welcome(1),
         "welcome2" => What::Welcome(2),
         _ => match name.split_once('-') {
-            Some(("settings", p)) => What::Settings(page(p)?),
+            Some(("settings", p)) => {
+                // `settings-bar1` is the second part of that page, `settings-?icon` a search.
+                if let Some(q) = p.strip_prefix('?') {
+                    st.drafts.insert(Field::Option, TextBox::new(q));
+                    st.field = Some(Field::Option);
+                    return Some(vec![What::Settings(Page::Styles)]);
+                }
+                st.undo = vec![st.cfg.clone()];
+                st.part = p.chars().last().and_then(|c| c.to_digit(10)).unwrap_or(0) as usize;
+                What::Settings(page(p.trim_end_matches(|c: char| c.is_ascii_digit()))?)
+            }
+            Some(("menu", i)) => What::Menu(Menu::Island(island(i)?)),
             Some(("widget", i)) => What::Widget(island(i)?),
             Some(("pill", mode)) => {
                 if mode != "music" {

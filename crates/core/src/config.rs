@@ -470,6 +470,14 @@ pub fn tray_key(program: &str) -> String {
     program.rsplit('\\').next().unwrap_or(program).to_lowercase()
 }
 impl Bar {
+    /// Swap an island with its neighbour.
+    pub fn shift(&mut self, i: Island, right: bool) {
+        let Some(at) = self.order.iter().position(|o| *o == i) else { return };
+        let to = if right { at + 1 } else { at.wrapping_sub(1) };
+        if to < self.order.len() {
+            self.order.swap(at, to);
+        }
+    }
     /// Put the icons of programs in the background on the bar, next to the clock, or take them off.
     pub fn switch_tray(&mut self) {
         if self.order.contains(&Island::Tray) {
@@ -797,6 +805,17 @@ mod tests {
         c.weather.town = Some(Town { name: "Łódź".into(), region: "PL".into(), lat: 51.7, lon: 19.4 });
         c.bar.pins = Some(vec!["a".into()]);
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+    }
+    #[test]
+    fn islands_change_places() {
+        let mut b = Bar { order: vec![Island::Status, Island::Pill, Island::Apps], ..Default::default() };
+        b.shift(Island::Status, false);
+        b.shift(Island::Apps, true);
+        assert_eq!(b.order, [Island::Status, Island::Pill, Island::Apps], "nowhere to go");
+        b.shift(Island::Status, true);
+        assert_eq!(b.order, [Island::Pill, Island::Status, Island::Apps]);
+        b.shift(Island::Apps, false);
+        assert_eq!(b.order, [Island::Pill, Island::Apps, Island::Status]);
     }
     #[test]
     fn looks_can_be_tried_on_and_given_away() {

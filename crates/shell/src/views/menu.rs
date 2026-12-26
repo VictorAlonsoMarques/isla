@@ -3,6 +3,7 @@ use crate::search;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
+use smooth_core::config::Island;
 use smooth_core::i18n::tr;
 use smooth_core::rect;
 use smooth_core::removal::{self, Remove};
@@ -105,6 +106,37 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
                     ]
                 }
             }
+        }
+        Menu::Island(island) => {
+            let order = &st.cfg.bar.order;
+            let at = order.iter().position(|o| o == island);
+            let (page, part) = match island {
+                Island::Pill => (Page::Parts, 0),
+                Island::Status => (Page::Parts, 1),
+                Island::Apps => (Page::Bar, 1),
+                Island::Tray => (Page::Parts, 3),
+                Island::Ai => (Page::Ai, 0),
+                _ => (Page::Parts, 2),
+            };
+            let (x, y) = (*island, *island);
+            let mut v = vec![i(g::EDIT, &tr("Customise {}").replace("{}", super::settings::island_name(*island)), Act::Part(page, part))];
+            if at.is_some_and(|n| n > 0) {
+                v.push(i(g::LEFT, tr("Move to the left"), Act::Set(std::rc::Rc::new(move |c| c.bar.shift(x, false)))));
+            }
+            if at.is_some_and(|n| n + 1 < order.len()) {
+                v.push(i(g::RIGHT, tr("Move to the right"), Act::Set(std::rc::Rc::new(move |c| c.bar.shift(x, true)))));
+            }
+            if !island.fixed() {
+                v.push(i(g::HIDE, tr("Take off the bar"), Act::Set(std::rc::Rc::new(move |c| c.bar.order.retain(|o| *o != y)))));
+            }
+            v.extend([
+                None,
+                i(g::ADD, tr("Add islands"), Act::Part(Page::Parts, 2)),
+                i(g::BRUSH, tr("Change the style"), Act::Part(Page::Styles, 0)),
+                i(g::SETTINGS, tr("Settings"), Act::Part(Page::General, 0)),
+            ]);
+            v.extend([None, i(g::SPEED, tr("Task Manager"), Act::Url("taskmgr.exe".into())), i(g::CLOSE, tr("Quit"), Act::Quit)]);
+            v
         }
         Menu::Bar => {
             let mut v = vec![];

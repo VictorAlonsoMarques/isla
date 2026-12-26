@@ -11,8 +11,8 @@ use smooth_core::usage::seats;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
 
-pub const W: f32 = 880.0;
-pub const H: f32 = 620.0;
+pub const W: f32 = 940.0;
+pub const H: f32 = 664.0;
 const NAV: f32 = 216.0;
 const ROW_PAD: f32 = 16.0;
 const ROW_RADIUS: f32 = 14.0;
@@ -35,67 +35,170 @@ fn page(p: Page) -> (char, &'static str) {
     }
 }
 
+/// Pages too long to be seen at once show one of their sections at a time.
+fn tabbed(p: Page) -> bool {
+    matches!(p, Page::Look | Page::Bar | Page::Parts | Page::Ai | Page::Keys)
+}
+fn query(st: &State) -> Vec<String> {
+    fold(st.draft(Field::Option)).split_whitespace().map(|w| w.to_string()).collect()
+}
+fn fold(s: &str) -> String {
+    s.chars().map(smooth_core::search::fold).collect()
+}
+pub fn searching(st: &State) -> bool {
+    !st.draft(Field::Option).trim().is_empty()
+}
+
 pub fn draw(ui: &mut Ui, p: Page) {
     let c = ui.c;
+    let looking = searching(ui.st);
     let mut a = ui.p.area();
     let mut nav = a.cut_left(NAV).inset(12.0, 14.0);
-    let mut top = nav.cut_top(46.0);
+    let mut top = nav.cut_top(40.0);
     top.cut_left(8.0);
     mark(ui, top.cut_left(22.0).center(20.0, 20.0));
     top.cut_left(10.0);
     ui.text(smooth_core::APP, top, 15.0, 600, c.text);
-    nav.cut_top(6.0);
-    for x in Page::ALL {
-        let r = nav.cut_top(40.0).inset(0.0, 1.5);
-        let on = x == p;
-        let (gl, name) = page(x);
-        if on {
-            ui.p.fill(r, 12.0, c.accent.alpha(0.14));
-            ui.out.ring = Some((r, 12.0));
-        }
-        ui.spot(r, name, 12.0, Act::Open(What::Settings(x))).role = Role::Radio(on);
-        let mut q = r.inset(11.0, 0.0);
-        ui.p.icon(gl, q.cut_left(18.0), 15.0, if on { c.accent } else { c.dim });
-        q.cut_left(11.0);
-        ui.text(name, q, 13.0, if on { 600 } else { 400 }, c.text);
-        if x == Page::About && ui.st.update.newer().is_some() {
-            ui.p.circle(r.right() - 14.0, r.cy(), 3.5, c.accent);
+    ui.field(nav.cut_top(36.0), Field::Option, tr("Find a setting"), Some(g::SEARCH), 13.0);
+    for (pages, name) in Page::GROUPS.into_iter().zip([tr("Personalise"), tr("How it works"), tr("Connections and more")]) {
+        ui.text(name, nav.cut_top(28.0).inset(11.0, 0.0).offset(0.0, 3.0), 11.5, 600, c.faint);
+        for x in pages {
+            let r = nav.cut_top(33.0).inset(0.0, 1.0);
+            let on = *x == p && !looking;
+            let (gl, name) = page(*x);
+            if on {
+                ui.p.fill(r, 11.0, c.accent.alpha(0.18));
+            }
+            ui.spot(r, name, 11.0, Act::Part(*x, 0)).role = Role::Radio(on);
+            let mut q = r.inset(11.0, 0.0);
+            ui.p.icon(gl, q.cut_left(18.0), 15.0, if on { c.accent } else { c.dim });
+            q.cut_left(11.0);
+            ui.text(name, q, 13.0, if on { 600 } else { 400 }, c.text);
+            if *x == Page::About && ui.st.update.newer().is_some() {
+                ui.p.circle(r.right() - 14.0, r.cy(), 3.5, c.accent);
+            }
         }
     }
     ui.p.fill(rect(a.x, a.y + 16.0, 1.0, a.h - 32.0), 0.0, c.line);
     let mut a = a.inset(26.0, 16.0);
     let mut head = a.cut_top(42.0);
     ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
-    ui.text(page(p).1, head, 20.0, 600, c.text);
-    a.cut_top(8.0);
+    if !ui.st.undo.is_empty() {
+        head.cut_right(8.0);
+        let w = ui.p.measure(tr("Undo"), 13.0, 600) + 52.0;
+        ui.button(head.cut_right(w).center(w, 32.0), Some(g::UNDO), tr("Undo"), Kind::Normal, Act::Undo);
+    }
+    ui.text(if looking { tr("Found") } else { page(p).1 }, head, 20.0, 600, c.text);
+    a.cut_top(6.0);
     // Measure the page by laying it out without painting.
-    let h = {
-        let mut l = List { ui, a: rect(0.0, 0.0, a.w, 1e5), dry: true };
-        rows(&mut l, p);
-        1e5 - l.a.h
+    let (h, names, found) = {
+        let mut l = List::new(ui, rect(0.0, 0.0, a.w, 1e5), true, p);
+        l.all(p);
+        (1e5 - l.a.h, l.names, l.found)
     };
+    if looking && found == 0 {
+        return ui.empty(a, g::SEARCH, tr("Nothing found"), tr("Try another word, like “colour”, “icons” or “clock”"));
+    }
+    if tabbed(p) && !looking {
+        let part = ui.st.part.min(names.len().saturating_sub(1));
+        let tabs: Vec<_> = names.iter().enumerate().map(|(n, s)| (s.clone(), n == part, Act::Part(p, n))).collect();
+        let w = tabs.iter().map(|t| ui.p.measure(&t.0, 12.5, 600)).fold(0.0, f32::max) + 34.0;
+        let r = a.cut_top(38.0);
+        ui.segments(rect(r.x, r.y, (w * tabs.len() as f32).min(r.w), 38.0), &tabs);
+        a.cut_top(6.0);
+    }
     ui.out.body = Some((a, h + 12.0));
 }
 
 pub fn body(ui: &mut Ui, p: Page) {
     let a = ui.p.area();
-    rows(&mut List { ui, a, dry: false }, p);
+    List::new(ui, a, false, p).all(p);
 }
 
 struct List<'u, 'a, 'p> {
     ui: &'u mut Ui<'a, 'p>,
     a: Rect,
     dry: bool,
+    page: Page,
+    /// The section that is being laid out, from one on, and its name.
+    at: usize,
+    section: String,
+    /// It has not been named yet, because nothing in it was found so far.
+    unnamed: bool,
+    names: Vec<String>,
+    query: Vec<String>,
+    /// Other words the next row can be found by.
+    also: String,
+    found: usize,
 }
 
 type Pick<'x> = (&'x str, bool, Change);
 
-impl List<'_, '_, '_> {
+impl<'u, 'a, 'p> List<'u, 'a, 'p> {
+    fn new(ui: &'u mut Ui<'a, 'p>, a: Rect, dry: bool, page: Page) -> Self {
+        let query = query(ui.st);
+        List { ui, a, dry, page, at: 0, section: String::new(), unnamed: false, names: vec![], query, also: String::new(), found: 0 }
+    }
+    /// The page, or whatever was found on all of them.
+    fn all(&mut self, p: Page) {
+        if self.query.is_empty() {
+            return rows(self, p);
+        }
+        for x in Page::all() {
+            (self.page, self.at) = (x, 0);
+            rows(self, x);
+        }
+    }
     fn section(&mut self, s: &str) {
+        self.at += 1;
+        self.names.push(s.into());
+        self.section = s.into();
+        self.unnamed = true;
+        if self.query.is_empty() && !tabbed(self.page) {
+            self.title(s);
+        }
+    }
+    fn title(&mut self, s: &str) {
         self.a.cut_top(8.0);
         let r = self.a.cut_top(28.0);
         if !self.dry {
             self.ui.text(s, r.inset(4.0, 0.0), 12.5, 600, self.ui.c.dim);
+        }
+    }
+    /// Whether what comes next is on show; `words` are what it can be found by.
+    fn wants(&mut self, words: &str) -> bool {
+        let also = std::mem::take(&mut self.also);
+        if self.query.is_empty() {
+            return !tabbed(self.page) || self.at == self.ui.st.part.min(self.parts() - 1) + 1;
+        }
+        let name = page(self.page).1;
+        let all = fold(&format!("{name} {} {words} {also}", self.section));
+        if !self.query.iter().all(|w| all.contains(w.as_str())) {
+            return false;
+        }
+        self.found += 1;
+        if std::mem::take(&mut self.unnamed) {
+            let s = if self.section == name { name.to_string() } else { format!("{name}  ›  {}", self.section) };
+            self.a.cut_top(8.0);
+            let r = self.a.cut_top(30.0);
+            if !self.dry {
+                let w = self.ui.p.measure(&s, 12.5, 600) + 16.0;
+                let part = if tabbed(self.page) { self.at - 1 } else { 0 };
+                self.ui.spot(rect(r.x - 4.0, r.y + 2.0, w, r.h - 4.0), &s, 9.0, Act::Part(self.page, part));
+                self.ui.text(&s, r.inset(4.0, 0.0), 12.5, 600, self.ui.c.accent);
+            }
+        }
+        true
+    }
+    /// How many parts this page has; a part that has gone since leaves the last one.
+    fn parts(&self) -> usize {
+        match self.page {
+            Page::Look | Page::Parts => 4,
+            Page::Bar => 3,
+            Page::Keys => 2,
+            Page::Ai if self.ui.st.accounts.is_empty() => 3,
+            Page::Ai => 4,
+            _ => 1,
         }
     }
     /// Inline controls use the padded content area. A switch uses the entire card.
@@ -103,6 +206,9 @@ impl List<'_, '_, '_> {
         self.card(title, sub, ctl).map(|r| r.inset(ROW_PAD, 0.0))
     }
     fn card(&mut self, title: &str, sub: &str, ctl: f32) -> Option<Rect> {
+        if !self.wants(&format!("{title} {sub}")) {
+            return None;
+        }
         let r = self.a.cut_top(if sub.is_empty() { 50.0 } else { 62.0 }).inset(0.0, 3.0);
         if self.dry {
             return None;
@@ -115,9 +221,103 @@ impl List<'_, '_, '_> {
             self.ui.text(title, rect(q.x, q.y, w, q.h), 13.5, 400, c.text);
         } else {
             self.ui.text(title, rect(q.x, q.y + 9.0, w, 20.0), 13.5, 400, c.text);
-            self.ui.text(sub, rect(q.x, q.y + 29.0, w, 18.0), 12.0, 400, c.faint);
+            self.ui.text(sub, rect(q.x, q.y + 29.0, w, 18.0), 12.0, 400, c.dim);
         }
         Some(r)
+    }
+    /// A choice shown as pictures of the bar.
+    fn looks(&mut self, title: &str, items: &[(&'static str, fn(&mut Look))]) {
+        self.also = items.iter().map(|i| i.0).collect::<Vec<_>>().join(" ");
+        if !self.wants(title) {
+            return;
+        }
+        let r = self.a.cut_top(138.0).inset(0.0, 3.0);
+        if self.dry {
+            return;
+        }
+        let c = self.ui.c;
+        self.ui.p.fill(r, ROW_RADIUS, c.card);
+        let mut q = r.inset(ROW_PAD, 0.0);
+        self.ui.text(title, q.cut_top(34.0), 13.5, 400, c.text);
+        for ((name, change), cell) in items.iter().zip(q.columns(items.len(), 10.0)) {
+            let now = &self.ui.st.cfg.look;
+            let mut look = now.clone();
+            change(&mut look);
+            let on = look == *now;
+            let pic = rect(cell.x, cell.y, cell.w, 62.0);
+            small(self.ui, &look, pic);
+            if on {
+                self.ui.p.stroke(pic.inset(-2.5, -2.5), 13.0, 2.0, c.accent);
+            }
+            self.ui.center(name, rect(cell.x, cell.y + 66.0, cell.w, 22.0), 12.5, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
+            let f = *change;
+            let s = self.ui.spot(cell.inset(-3.0, -3.0), name, 13.0, Act::Set(Rc::new(move |c| f(&mut c.look))));
+            s.role = Role::Radio(on);
+            s.detail = title.into();
+        }
+    }
+    /// Ways into the single things there are to change.
+    fn ways(&mut self) {
+        let all = [
+            (g::BRUSH, tr("Colours"), Page::Look, 0),
+            (g::LEAF, tr("Glass and corners"), Page::Look, 1),
+            (g::TEXT, tr("Text and size"), Page::Look, 2),
+            (g::PLAY, tr("Motion"), Page::Look, 3),
+            (g::EDIT, tr("Shape of the bar"), Page::Bar, 0),
+            (g::APPS, tr("Icons"), Page::Bar, 1),
+            (g::CLOCK, tr("Clock and status"), Page::Parts, 1),
+            (g::ADD, tr("Islands"), Page::Parts, 2),
+        ];
+        // Whoever searches finds the settings themselves.
+        if !self.query.is_empty() {
+            return;
+        }
+        for row in all.chunks(4) {
+            let r = self.a.cut_top(56.0).inset(0.0, 3.0);
+            if self.dry {
+                continue;
+            }
+            for ((gl, name, p, n), cell) in row.iter().zip(r.columns(4, 8.0)) {
+                let c = self.ui.c;
+                self.ui.p.fill(cell, ROW_RADIUS, c.card);
+                self.ui.spot(cell, name, ROW_RADIUS, Act::Part(*p, *n));
+                let mut q = cell.inset(13.0, 0.0);
+                self.ui.p.icon(*gl, q.cut_left(18.0), 15.0, c.accent);
+                q.cut_left(9.0);
+                self.ui.text(name, q, 13.0, 400, c.text);
+            }
+        }
+    }
+    /// An island: its place on the bar, and whether it is there.
+    fn island(&mut self, i: Island) {
+        let bar = &self.ui.st.cfg.bar;
+        let at = bar.order.iter().position(|o| *o == i);
+        let last = bar.order.len() - 1;
+        let name = island_name(i);
+        let Some(r) = self.card(name, "", 150.0) else { return };
+        if let Some(n) = at {
+            for (gl, label, right, can, x) in [(g::LEFT, tr("Move to the left"), false, n > 0, 144.0), (g::RIGHT, tr("Move to the right"), true, n < last, 110.0)] {
+                let b = rect(r.right() - x, r.cy() - 15.0, 30.0, 30.0);
+                if can {
+                    self.ui.icon_button(b, gl, label, Act::Set(Rc::new(move |c| c.bar.shift(i, right)))).detail = name.into();
+                } else {
+                    self.ui.p.icon(gl, b, 14.0, self.ui.c.faint.alpha(0.25));
+                }
+            }
+        }
+        if !i.fixed() {
+            let right = rect(r.right() - 74.0, r.y, 74.0, r.h);
+            let act = Act::Set(Rc::new(move |c| {
+                if i == Island::Tray {
+                    c.bar.switch_tray()
+                } else if c.bar.order.contains(&i) {
+                    c.bar.order.retain(|x| *x != i)
+                } else {
+                    c.bar.order.push(i)
+                }
+            }));
+            self.ui.toggle(right, ROW_PAD, ROW_RADIUS, at.is_some(), name, act);
+        }
     }
     fn toggle(&mut self, title: &str, sub: &str, on: bool, f: fn(&mut Config)) {
         self.switch(title, sub, on, Act::Set(Rc::new(f)));
@@ -132,6 +332,7 @@ impl List<'_, '_, '_> {
         let st = self.ui.st;
         let program = st.tray[i].program.clone();
         let name = if program.is_empty() { tr("App in the background").into() } else { st.app_name(&program) };
+        self.also = name.clone();
         let Some(r) = self.card("", "", 44.0) else { return };
         let mut q = r.inset(ROW_PAD, 0.0);
         self.ui.picture(&IconRef::File(format!("tray:{i}")), q.cut_left(20.0).center(16.0, 16.0));
@@ -142,7 +343,8 @@ impl List<'_, '_, '_> {
     }
     fn pick(&mut self, title: &str, sub: &str, items: &[Pick]) {
         let w = items.iter().map(|i| self.ui.p.measure(i.0, 12.5, 600)).fold(0.0, f32::max) + 26.0;
-        let w = (w * items.len() as f32).min((self.a.w - 2.0 * ROW_PAD) * 0.62);
+        let w = (w * items.len() as f32).min((self.a.w - 2.0 * ROW_PAD) * 0.74);
+        self.also = items.iter().map(|i| i.0).collect::<Vec<_>>().join(" ");
         let Some(q) = self.row(title, sub, w) else { return };
         let r = rect(q.right() - w, q.cy() - 17.0, w, 34.0);
         let v: Vec<_> = items.iter().map(|(l, on, f)| (l.to_string(), *on, Act::Set(f.clone()))).collect();
@@ -170,6 +372,9 @@ impl List<'_, '_, '_> {
     /// The ready looks as small pictures of the bar.
     fn styles(&mut self) {
         let ready = Look::ready();
+        if !self.wants(&ready.iter().map(|r| style_name(r.0)).collect::<Vec<_>>().join(" ")) {
+            return;
+        }
         for row in ready.chunks(4) {
             let r = self.a.cut_top(122.0).inset(0.0, 4.0);
             if self.dry {
@@ -191,6 +396,9 @@ impl List<'_, '_, '_> {
         }
     }
     fn note(&mut self, s: &str) {
+        if !self.query.is_empty() || !self.wants("") {
+            return;
+        }
         let w = self.a.w - 8.0;
         let h = self.ui.p.shared().measure(s, 12.5, 400, Some(w)).1;
         let r = self.a.cut_top(h + 12.0);
@@ -242,6 +450,8 @@ fn rows(l: &mut List, p: Page) {
         Page::Styles => {
             l.section(tr("One click and it is yours"));
             l.styles();
+            l.section(tr("Or change one thing"));
+            l.ways();
             l.section(tr("My style"));
             let mine = !Look::ready().iter().any(|r| cfg.look.wears(&r.1));
             if let Some(own) = cfg.mine.clone().filter(|m| !cfg.look.wears(m)) {
@@ -252,7 +462,6 @@ fn rows(l: &mut List, p: Page) {
             }
             l.button(tr("Give it to someone"), tr("Copies a line of text with your style"), tr("Copy"), Act::Copy(cfg.look.code()));
             l.field(tr("Use one you were given"), tr("Paste the line and press Enter"), Field::Style, "isla:{…}");
-            l.note(tr("Styles only change how it looks. What the bar shows stays as you have it. Fine-tune everything under Appearance and Bar."));
         }
         Page::Look => {
             l.section(tr("Colours"));
@@ -260,10 +469,14 @@ fn rows(l: &mut List, p: Page) {
             accent(l);
             hue(l);
             l.field(tr("Exact colour"), tr("Six digits, for a colour of your own"), Field::Accent, "#7aa2f7");
-            l.pick(
+            l.looks(
                 tr("Colour of the glass"),
-                "",
-                picks!(cfg.look.tone, look.tone; tr("Soft") => Tone::Tinted, tr("Neutral") => Tone::Neutral, if st.pal.dark { tr("Black") } else { tr("White") } => Tone::Black, tr("Vivid") => Tone::Vivid),
+                &[
+                    (tr("Soft"), |k| k.tone = Tone::Tinted),
+                    (tr("Neutral"), |k| k.tone = Tone::Neutral),
+                    (if st.pal.dark { tr("Black") } else { tr("White") }, |k| k.tone = Tone::Black),
+                    (tr("Vivid"), |k| k.tone = Tone::Vivid),
+                ],
             );
             l.toggle(tr("Clearer text"), tr("Less grey, easier to read"), cfg.look.clear_text, |c| c.look.clear_text ^= true);
             l.section(tr("Glass"));
@@ -276,7 +489,7 @@ fn rows(l: &mut List, p: Page) {
                 let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
                 l.ui.slider(r, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
             }
-            l.pick(tr("Corners"), "", picks!(cfg.look.corners, look.corners; tr("Round") => Corners::Round, tr("Soft") => Corners::Soft, tr("Square") => Corners::Square));
+            l.looks(tr("Corners"), &[(tr("Round"), |k| k.corners = Corners::Round), (tr("Soft"), |k| k.corners = Corners::Soft), (tr("Square"), |k| k.corners = Corners::Square)]);
             l.pick(tr("Outline"), "", picks!(cfg.look.rim, look.rim; tr("None") => Rim::None, tr("Subtle") => Rim::Subtle, tr("Strong") => Rim::Strong, tr("Accent") => Rim::Accent));
             l.pick(tr("Shadow"), "", picks!(cfg.look.shadow, look.shadow; tr("None") => Shadow::None, tr("Soft") => Shadow::Soft, tr("Normal") => Shadow::Normal, tr("Strong") => Shadow::Strong));
             l.section(tr("Text"));
@@ -307,18 +520,21 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Bar => {
             l.section(tr("Shape"));
-            l.pick(
+            l.looks(
                 tr("Kind of bar"),
-                "",
-                picks!(cfg.look.shell, look.shell; tr("Islands") => Shell::Islands, tr("One piece") => Shell::Joined, tr("Full width") => Shell::Full, tr("No background") => Shell::Bare),
+                &[
+                    (tr("Islands"), |k| k.shell = Shell::Islands),
+                    (tr("One piece"), |k| k.shell = Shell::Joined),
+                    (tr("Full width"), |k| k.shell = Shell::Full),
+                    (tr("No background"), |k| k.shell = Shell::Bare),
+                ],
             );
             if cfg.look.shell == Shell::Bare {
                 l.note(tr("Without a background the wallpaper decides what can be read: light theme for a light one, dark for a dark one."));
             }
-            l.pick(
-                tr("Alignment"),
-                tr("Spread puts the sides against the edges"),
-                picks!(cfg.look.align, look.align; tr("Left") => Align::Left, tr("Centre") => Align::Center, tr("Right") => Align::Right, tr("Spread") => Align::Spread),
+            l.looks(
+                tr("Where the islands go"),
+                &[(tr("Left"), |k| k.align = Align::Left), (tr("Centre"), |k| k.align = Align::Center), (tr("Right"), |k| k.align = Align::Right), (tr("Spread"), |k| k.align = Align::Spread)],
             );
             l.pick(tr("Space between islands"), "", picks!(cfg.look.gap, look.gap; tr("Little") => Room::Tight, tr("Normal") => Room::Normal, tr("Much") => Room::Wide));
             if cfg.look.shell != Shell::Full {
@@ -329,10 +545,14 @@ fn rows(l: &mut List, p: Page) {
                 );
             }
             l.section(tr("Icons"));
-            l.pick(
+            l.looks(
                 tr("Size of the icons"),
-                tr("The bar grows with them"),
-                picks!(cfg.look.icons, look.icons; tr("Small") => IconSize::Small, tr("Normal") => IconSize::Normal, tr("Large") => IconSize::Large, tr("Larger") => IconSize::Huge),
+                &[
+                    (tr("Small"), |k| k.icons = IconSize::Small),
+                    (tr("Normal"), |k| k.icons = IconSize::Normal),
+                    (tr("Large"), |k| k.icons = IconSize::Large),
+                    (tr("Larger"), |k| k.icons = IconSize::Huge),
+                ],
             );
             l.pick(tr("Space between icons"), "", picks!(cfg.look.spacing, look.spacing; tr("Little") => Room::Tight, tr("Normal") => Room::Normal, tr("Much") => Room::Wide));
             let zoom = |z: Zoom| -> Change { Rc::new(move |c: &mut Config| (c.bar.magnify, c.look.zoom) = (true, z)) };
@@ -397,15 +617,15 @@ fn rows(l: &mut List, p: Page) {
                 l.toggle(tr("Battery in numbers"), "", cfg.look.percent, |c| c.look.percent ^= true);
             }
             l.section(tr("Islands"));
-            l.note(tr("Drag islands along the bar to arrange them."));
-            for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && *i != Island::Tray) {
-                let on = cfg.bar.order.contains(&i);
-                l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
+            l.note(tr("You can also drag them along the bar, or press them with the right button."));
+            // Those on the bar in their order, then those that could be there.
+            for i in cfg.bar.order.iter().copied().chain(Island::ALL.iter().copied().filter(|i| !cfg.bar.order.contains(i))) {
+                l.island(i);
             }
             l.toggle(tr("Meters with details"), tr("Charts and amounts, not only the percentage"), cfg.look.details, |c| c.look.details ^= true);
             l.pick(tr("Apps in screen time"), "", picks!(cfg.bar.screen_apps, bar.screen_apps; "0" => 0, "1" => 1, "3" => 3, "5" => 5, "8" => 8));
             l.toggle(tr("Last note on the bar"), tr("Its first words, for anyone who sees your screen"), cfg.bar.note_preview, |c| c.bar.note_preview ^= true);
-            l.section(tr("Apps in the background"));
+            l.section(tr("Tray"));
             let on = cfg.bar.order.contains(&Island::Tray);
             let sub = if cfg.general.replace_taskbar { tr("What you switch off here stays in quick settings") } else { tr("Needs “Replace the taskbar”, under General") };
             l.toggle(tr("Show their icons on the bar"), sub, on, |c| c.bar.switch_tray());
@@ -654,7 +874,11 @@ fn small(ui: &mut Ui, l: &Look, r: Rect) {
         ui.p.stroke(a, q, 1.0, c.rim);
     };
     let round = h / 2.0 * l.corners.factor();
-    let x = r.cx() - total / 2.0;
+    let x = match l.align {
+        Align::Left => r.x + 6.0,
+        Align::Right => r.right() - total - 6.0,
+        _ => r.cx() - total / 2.0,
+    };
     match l.shell {
         Shell::Full => glass(rect(r.x - 2.0, y - 2.0, r.w + 4.0, h + 8.0), 0.0),
         Shell::Joined => glass(rect(x, y, total, h), round),
