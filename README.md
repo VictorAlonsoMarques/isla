@@ -1,3 +1,5 @@
+> **Isla** es una versión modificada de [Smooth](https://github.com/fursonek/smooth), de fursonek: en español, con estilos personalizables y otros cambios hechos por Víctor Alonso a partir de diciembre de 2026. Se distribuye con la misma licencia, GPL-3.0. No tiene relación con el proyecto original ni con Microsoft. Lo que sigue es el README de Smooth.
+
 <p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar over three wallpapers: its glass takes their colours while the pill shows music, a message and the volume"></p>
 <h1 align="center">Smooth</h1>
 <p align="center">A shell for Windows 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>
